@@ -74,6 +74,7 @@ class Shell {
     StackPanel^ footer;
     ScrollViewer^ scroll;
     TextBlock^ status;
+    Button^ favorite;
     PhonePlayer player;
     HttpClient^ http;
     Str base,query,last;
@@ -86,6 +87,7 @@ class Shell {
         if(watching)player.close();
         watching=false;
         options=false;
+        favorite=nullptr;
         header->Children->Clear();
         body->Children->Clear();
         footer->Children->Clear();
@@ -266,19 +268,22 @@ class Shell {
         body->Children->Append(label(author,16,0xbbbbbb));
         body->Children->Append(status);
         Str key=L"#"+id;
-        action(body,setting(key)?L"Удалить из избранного":L"В избранное",[this,key,title](){
+        favorite=action(body,setting(key)?L"Удалить из избранного":L"В избранное",[this,key,title](){
             if(setting(key))ApplicationData::Current->LocalSettings->Values->Remove(key);
             else save(key,title);
+            favorite->Content=setting(key)?L"Удалить из избранного":L"В избранное";
             status->Text=setting(key)?L"Сохранено":L"Удалено";
         });
         action(footer,L"← Назад",[this](){home();});
-        player.open(base+L"/media/"+id);
+        try{player.open(base+L"/media/"+id);}
+        catch(Exception^){status->Text=L"Ошибка запуска плеера.";}
     }
 
 public:
     Shell():modern(mobile10()),watching(false),options(false),saved(false),serial(0){
         http=ref new HttpClient();
         root=ref new Grid();
+        root->RequestedTheme=ElementTheme::Dark;
         root->Background=color(0x101010);
         header=ref new StackPanel();
         footer=ref new StackPanel();
