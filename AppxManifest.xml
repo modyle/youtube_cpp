@@ -1,6 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/2010/manifest"
- xmlns:m="http://schemas.microsoft.com/appx/2013/manifest"
+ xmlns:m="http://schemas.microsoft.com/appx/2014/manifest"
  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
  IgnorableNamespaces="m mp">
  <Identity Name="Modyle.Tube" Publisher="CN=modyle" Version="1.0.0.0" ProcessorArchitecture="arm"/>
@@ -15,10 +15,10 @@
  <Applications>
   <Application Id="App" Executable="Tube.exe" EntryPoint="Tube.App">
    <m:VisualElements DisplayName="Tube" Description="Клиент YouTube" BackgroundColor="#101010"
-    Square150x150Logo="Assets\Tile.png" Square30x30Logo="Assets\Small.png" ForegroundText="light">
-    <m:DefaultTile/><m:SplashScreen Image="Assets\Splash.png"/>
+    Square150x150Logo="Assets\Tile.png" Square44x44Logo="Assets\Small.png" ForegroundText="light">
+    <m:DefaultTile Square71x71Logo="Assets\Tiny.png" Wide310x150Logo="Assets\Wide.png"/><m:SplashScreen Image="Assets\Splash.png"/>
    </m:VisualElements>
   </Application>
  </Applications>
- <Capabilities><Capability Name="internetClient"/><Capability Name="privateNetworkClientServer"/></Capabilities>
+ <Capabilities><Capability Name="internetClientServer"/><Capability Name="privateNetworkClientServer"/></Capabilities>
 </Package>
