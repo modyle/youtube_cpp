@@ -14,13 +14,19 @@ import streams
 from catalog import VIDEO
 
 
-def resolve(video, quality=""):
+def resolve(video, quality="", audio=""):
     info = catalog.metadata(video)
-    formats = catalog.compatible(info)
+    if audio and not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", audio):
+        raise ValueError("Invalid language")
+    formats = [] if audio else catalog.compatible(info)
+    if quality and quality.isdigit():
+        available = {str(f.get("height")) for f in formats} | set(streams.options(info, audio))
+        if available and quality not in available:
+            quality = min(available, key=lambda x: abs(int(x)-int(quality)))
     if quality:
         formats = [f for f in formats if str(f.get("height")) == quality]
     if not formats:
-        choices = streams.options(info)
+        choices = streams.options(info, audio)
         if not choices:
             raise ValueError("No compatible stream")
         if not quality:
@@ -98,7 +104,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.forward("https://i.ytimg.com/vi/" + video + "/mqdefault.jpg",
                                         {}, "image/jpeg", head)
                 quality = parse_qs(request.query).get("quality", [""])[0]
-                url, headers = resolve(video, quality)
+                audio = parse_qs(request.query).get("audio", [""])[0]
+                url, headers = resolve(video, quality, audio)
                 if url:
                     return self.forward(url, headers, "video/mp4", head)
                 quality, inputs = headers
@@ -107,13 +114,13 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_error(409)
                     return streams.live(self, inputs, head)
                 try:
-                    with streams.cached(video, quality, inputs) as source:
+                    with streams.cached(video, quality + "-" + audio, inputs) as source:
                         return streams.send_file(self, source, head)
                 except (OSError, ValueError, streams.subprocess.SubprocessError) as error:
                     if isinstance(error, (BrokenPipeError, ConnectionResetError)):
                         raise
                     fallback = catalog.compatible(catalog.metadata(video))
-                    if not fallback:
+                    if not fallback or audio:
                         raise
                     self.log_error("Remux unavailable, using progressive MP4")
                     return self.forward(fallback[-1]["url"], fallback[-1].get("http_headers", {}), "video/mp4", head)

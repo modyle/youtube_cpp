@@ -219,6 +219,7 @@ def details(video):
                chapters=[dict(title=c["title"], at=str(int(c["start_time"])))
                          for c in (info.get("chapters") or [])[:60]],
                languages=langs[:30],
+               audio=sorted({f["language"] for f in streams.audio_formats(info) if f.get("language")}) if streams.FFMPEG else [],
                quality=sorted({str(f["height"]) for f in compatible(info) if f.get("height")} | set(streams.options(info)), key=int))
     return row
 

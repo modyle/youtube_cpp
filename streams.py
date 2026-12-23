@@ -1,4 +1,4 @@
-﻿"""MP4 remuxing for adaptive and live formats. No re-encoding."""
+"""MP4 remuxing for adaptive and live formats. No re-encoding."""
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -16,9 +16,13 @@ LOCK = threading.Lock()
 LIVE = threading.BoundedSemaphore(2)
 
 
-def options(info):
-    audio = [f for f in info.get("formats", []) if f.get("protocol") == "https"
+def audio_formats(info):
+    return [f for f in info.get("formats", []) if f.get("protocol") == "https"
              and f.get("ext") == "m4a" and f.get("vcodec") == "none"]
+
+
+def options(info, language=""):
+    audio = [f for f in audio_formats(info) if not language or f.get("language") == language]
     result = {}
     if not FFMPEG:
         return result

@@ -70,7 +70,7 @@
             erase(L"history");show();
         });
         if(route.screen==LocalList&&!items.empty())action(body,tr(L"Воспроизвести все"),[this,items](){
-            queue=items;cursor=0;vertical=false;playing=queue[0];go(Watch);
+            stop();queue=items;cursor=0;vertical=false;playing=queue[0];go(Watch);
         },accent);
         for(auto v:items){
             card(body,v,true);
@@ -97,7 +97,7 @@
             status->Text=tr(L"Видео уже скачано.");return;
         }
         if(active){status->Text=tr(L"Дождитесь окончания загрузки.");return;}
-        auto url=ref new Uri(base+L"/media/"+v.id+L"?download=1");
+        auto url=ref new Uri(streamUrl()+L"&download=1");
         auto dispatcher=root->Dispatcher;
         active=true;
         status->Text=tr(L"Загрузка…");

@@ -163,6 +163,24 @@ class Shell {
         body->Children->Append(status);
         if(base)action(body,tr(L"Назад"),[this](){back();});
         note(body,tr(L"Воспроизведение"),22,0xffffff);
+        for(auto key:{L"videoQuality",L"shortsQuality"}){
+            Str option=ref new String(key);
+            auto combo=ref new ComboBox();
+            combo->Header=tr(L"Качество")+(option==L"videoQuality"?L" • YouTube":L" • Shorts");
+            combo->Margin=Thickness(12);
+            int index=0;
+            for(auto choice:{L"Auto",L"144",L"240",L"360",L"480",L"720",L"1080"}){
+                Str value=ref new String(choice);
+                combo->Items->Append(value);
+                if(value==setting(option))index=combo->Items->Size-1;
+            }
+            combo->SelectedIndex=index;
+            combo->SelectionChanged+=ref new SelectionChangedEventHandler([option](Object^ sender,SelectionChangedEventArgs^){
+                auto item=dynamic_cast<Str>(safe_cast<ComboBox^>(sender)->SelectedItem);
+                if(item)save(option,item);
+            });
+            body->Children->Append(combo);
+        }
         toggleSetting(body,tr(L"Следующее видео автоматически"),L"auto");
         toggleSetting(body,tr(L"Продолжать с места остановки"),L"resume");
         toggleSetting(body,tr(L"Не сохранять историю"),L"incognito");
@@ -410,7 +428,7 @@ class Shell {
             card(body,v);
             if(route.screen==Alerts)save(L"seen"+v.id,L"1");
         }
-        if(route.screen==Alerts&&body->Children->Size==1)status->Visibility=Visibility::Visible;
+        if(route.screen==Alerts&&body->Children->Size==2){status->Visibility=Visibility::Visible;status->Text=tr(L"Пока пусто");}
         if((route.screen==SearchPage||route.screen==Channel)&&videos.size()>=12&&route.page<20)
             action(body,tr(L"Далее →"),[this](){go(Route(route.screen,route.query,route.sort,route.page+1));});
         restoreOffset();
@@ -442,7 +460,7 @@ class Shell {
                 auto key=entry->Key;
                 if(key->Length()!=25||key->Data()[0]!='@')continue;
                 Str id=ref new String(key->Data()+1);
-                ids=ids+id+L",";
+                if(ids->Length()<500)ids=ids+id+L",";
                 action(channels,safe_cast<Str>(entry->Value),[this,id](){go(Route(Channel,id));});
             }
             if(ids->IsEmpty()){note(body,tr(L"Подпишитесь на канал под видео."));return;}

@@ -143,6 +143,14 @@
         status->Text=choice==L"like"?tr(L"Понравилось • на устройстве"):tr(L"Не понравилось • на устройстве");
     }
 
+    Str audioChoice,qualityChoice;
+    Str streamUrl(){
+        return base+L"/media/"+playing.id+L"?quality="+qualityChoice+L"&audio="+Uri::EscapeComponent(audioChoice);
+    }
+    void changeStream(){
+        resume=player.view()->Position.Duration/10000000.0;
+        player.open(streamUrl());
+    }
     void settingsPanel(Panel^ panel,Str data){
         panel->Children->Clear();
         note(panel,tr(L"Скорость"));
@@ -155,11 +163,17 @@
         for(auto p=tj_first(tj_field(data->Data(),L"quality"));p;p=tj_next(p)){
             Str quality=value(p);
             action(choices,quality+L"p",[this,quality](){
-                resume=player.view()->Position.Duration/10000000.0;
-                player.open(base+L"/media/"+playing.id+L"?quality="+quality);
+                qualityChoice=quality;
+                changeStream();
             });
         }
         if(choices->Children->Size){note(panel,tr(L"Качество"));strip(panel,choices);}
+        auto audio=row();
+        for(auto p=tj_first(tj_field(data->Data(),L"audio"));p;p=tj_next(p)){
+            Str lang=value(p);
+            action(audio,lang,[this,lang](){audioChoice=lang;changeStream();});
+        }
+        if(audio->Children->Size>1){note(panel,L"Audio");strip(panel,audio);}
         auto languages=row();
         action(languages,tr(L"Выкл."),[this](){lines.clear();caption->Text=L"";});
         for(auto p=tj_first(tj_field(data->Data(),L"languages"));p;p=tj_next(p)){
@@ -174,6 +188,7 @@
         if(info.id!=playing.id)return;
         if(!info.author->IsEmpty())playing.author=info.author;
         playing.channel=info.channel;
+        if(playing.title==playing.id)playing.title=info.title;
         if(!vertical&&progress){
             int seconds=_wtoi(field(data->Data(),L"seconds")->Data());
             if(seconds>0){
@@ -262,9 +277,12 @@
             lastSaved=-1;
             auto position=setting(L"pos:"+playing.id);
             resume=position&&on(L"resume")&&!vertical?_wtoi(position->Data()):0;
+            qualityChoice=setting(vertical?L"shortsQuality":L"videoQuality");
+            if(!qualityChoice||qualityChoice==L"Auto")qualityChoice=L"";
+            audioChoice=L"";
             Str offline=setting(L"downloads");
             bool local=offline&&wcsstr(offline->Data(),playing.id->Data());
-            try{player.open(local?L"ms-appdata:///local/"+playing.id+L".mp4":base+L"/media/"+playing.id);}
+            try{player.open(local?L"ms-appdata:///local/"+playing.id+L".mp4":streamUrl());}
             catch(Exception^){status->Text=tr(L"Ошибка запуска видео");}
             if(!on(L"incognito"))remember(L"history",playing);
             timer->Start();
