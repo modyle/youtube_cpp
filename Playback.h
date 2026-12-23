@@ -308,7 +308,8 @@
         auto sheet=ref new StackPanel();
         tool(controls,L"settings",L"",[this,sheet](){settingsPanel(sheet,route.cache);});
         if(!vertical||!classic)strip(footer,controls);else strip(body,controls);
-        note(body,playing.title,18,0xffffff);
+        auto heading=label(playing.title,18);
+        body->Children->Append(heading);
         if(!vertical&&queue.size()>1){
             auto next=row();
             int number=cursor+1;
@@ -335,11 +336,13 @@
         if(on(L"dislikes"))get(L"/dislikes?id="+playing.id,[this](Str data){
             if(data)status->Text=tr(L"Дизлайки: ")+field(data->Data(),L"dislikes");
         });
-        get(L"/details?id="+playing.id,[this,meta](Str data){
+        get(L"/details?id="+playing.id,[this,meta,heading](Str data){
             route.cache=data;
             if(!data){if(!selectedVideo)status->Text=L"YouTube • player недоступен";return;}
             details(meta,data);
+            heading->Text=playing.title;
             if(!selectedVideo)playDirect();
+            if(!on(L"incognito"))save(L"title:"+playing.id,playing.title);
         });
         if(!vertical){
             auto related=ref new StackPanel();
@@ -354,4 +357,3 @@
             });
         }
     }
-

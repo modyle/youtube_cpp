@@ -267,6 +267,22 @@ struct Sources {
         details=card(str(data,L"videoId"),str(data,L"title"),str(data,L"author"),str(data,L"channelId"),L"",str(data,L"viewCount"));
         details.pop_back();
         storyboard(json);
+        S chapters;
+        for(auto& line:split(str(data,L"shortDescription"),'\n')){
+            size_t end=line.find_first_of(L" -");
+            if(end==S::npos||end<4||end>8)continue;
+            auto time=split(line.substr(0,end),':');
+            if(time.size()<2||time.size()>3)continue;
+            int seconds=0;
+            bool valid=true;
+            for(auto& part:time){
+                if(part.empty()||part.size()>2||wcsspn(part.c_str(),L"0123456789")!=part.size()){valid=false;break;}
+                seconds=60*seconds+_wtoi(part.c_str());
+            }
+            if(valid&&seconds<number(data,L"lengthSeconds"))
+                add(chapters,L"{\"title\":"+quote(line.substr(0,200))+L",\"at\":"+quote(std::to_wstring(seconds))+L"}");
+        }
+        details+=L",\"chapters\":["+chapters+L"]";
         details+=L",\"seconds\":"+quote(str(data,L"lengthSeconds"))+L",\"description\":"+quote(str(data,L"shortDescription").substr(0,4300))+
             L",\"quality\":["+qualities+L"],\"audio\":["+names+L"],\"languages\":["+langs+L"]}";
     }

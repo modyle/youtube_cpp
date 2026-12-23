@@ -55,7 +55,31 @@
                 if(!name.empty()){
                     auto id=route.query;
                     auto title=network::stringOf(name);
-                    note(body,title,22,0xffffff);
+                    auto line=row();
+                    auto metadata=yt::find(data->Data(),L"channelMetadataRenderer");
+                    auto photo=tj_first(tj_field(tj_field(metadata,L"avatar"),L"thumbnails"));
+                    auto url=yt::str(photo,L"url");
+                    if(url.find(L"https://yt3.googleusercontent.com/")==0||url.find(L"https://yt3.ggpht.com/")==0){
+                        auto avatar=ref new Image();
+                        avatar->Width=56;
+                        avatar->Height=56;
+                        avatar->Source=ref new Imaging::BitmapImage(ref new Uri(network::stringOf(url)));
+                        line->Children->Append(avatar);
+                    }
+                    auto channelName=label(title,22);
+                    channelName->MaxWidth=Window::Current->Bounds.Width-90;
+                    line->Children->Append(channelName);
+                    body->Children->Append(line);
+                    auto about=yt::str(metadata,L"description");
+                    if(!about.empty()){
+                        auto summary=label(network::stringOf(about),14,0xaaaaaa);
+                        summary->MaxLines=3;
+                        summary->Tapped+=ref new XInput::TappedEventHandler([](Object^ sender,XInput::TappedRoutedEventArgs^){
+                            auto block=safe_cast<TextBlock^>(sender);
+                            block->MaxLines=block->MaxLines?0:3;
+                        });
+                        body->Children->Append(summary);
+                    }
                     Str key=L"@"+id;
                     auto sub=action(body,setting(key)?tr(L"Вы подписаны"):tr(L"Подписаться"),[](){});
                     sub->Click+=ref new RoutedEventHandler([key,title](Object^ sender,RoutedEventArgs^){
@@ -138,6 +162,7 @@
             if(state==MediaElementState::Playing)companion->Pause();
             return;
         }
+        if(state==MediaElementState::Stopped&&media->Position.Duration==0){companion->Play();return;}
         if(state==MediaElementState::Closed||state==MediaElementState::Opening||state==MediaElementState::Buffering)return;
         auto delta=media->Position.Duration-companion->Position.Duration;
         if(companion->CanSeek&&(delta>1100000||delta< -1100000)){
@@ -150,4 +175,3 @@
         companion->IsMuted=media->IsMuted;
         companion->Volume=media->Volume;
     }
-
