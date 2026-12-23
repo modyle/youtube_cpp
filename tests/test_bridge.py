@@ -17,12 +17,13 @@ class ServerTests(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
 
-    @patch("bridge.extract")
+    @patch("catalog.extract")
     def test_search(self, extract):
         extract.return_value = {"entries": [None, {"id": "../"}, {"id": "abcdefghijk", "title": "Кино"}]}
         with urlopen(self.base + "/search?q=a%26b") as response:
-            self.assertEqual(json.load(response), [{"id": "abcdefghijk", "title": "Кино", "author": ""}])
-        extract.assert_called_once_with("ytsearch12:a&b", True)
+            rows = json.load(response)
+            self.assertEqual([(r["id"], r["title"]) for r in rows], [("abcdefghijk", "Кино")])
+        extract.assert_called_once_with("ytsearch12:a&b", True, playliststart=1, playlistend=12)
 
     def test_invalid_video(self):
         with self.assertRaises(HTTPError) as error:
@@ -42,3 +43,4 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(response.headers["Content-Range"], "bytes 8-11/123")
             self.assertEqual(response.read(), b"mp42")
         self.assertEqual(upstream.call_args.args[0].get_header("Range"), "bytes=8-11")
+

@@ -3,46 +3,49 @@ import argparse
 import json
 import re
 import shutil
-import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
-from yt_dlp import YoutubeDL
 
-VIDEO = re.compile(r"[\w-]{11}", re.ASCII)
-lock = threading.Lock()
-streams = {}
+import catalog
+from catalog import VIDEO
 
 
-def extract(target, flat):
-    with YoutubeDL(dict(quiet=True, extract_flat=flat, noplaylist=True,
-                        socket_timeout=12, retries=1, cachedir=False,
-                        format="b[ext=mp4][protocol=https][vcodec^=avc1]")) as ydl:
-        return ydl.extract_info(target, download=False)
+def resolve(video, quality=""):
+    info = catalog.metadata(video)
+    formats = catalog.compatible(info)
+    if quality:
+        formats = [f for f in formats if str(f.get("height")) == quality]
+    if not formats:
+        raise ValueError("No compatible stream")
+    fmt = formats[-1]
+    return fmt["url"], fmt.get("http_headers") or info.get("http_headers", {})
 
 
-def search(query):
-    if VIDEO.fullmatch(query):
-        entries = [extract("https://www.youtube.com/watch?v=" + query, False)]
-    else:
-        entries = extract("ytsearch12:" + query, True)["entries"]
-    return [dict(id=e["id"], title=e.get("title") or e["id"],
-                 author=e.get("channel") or e.get("uploader") or "")
-            for e in entries if e and VIDEO.fullmatch(e.get("id", ""))]
-
-
-def resolve(video):
-    with lock:
-        now = time.monotonic()
-        if video in streams and streams[video][0] > now:
-            return streams[video][1:]
-        info = extract("https://www.youtube.com/watch?v=" + video, False)
-        if len(streams) >= 64:
-            del streams[next(iter(streams))]
-        streams[video] = now + 900, info["url"], info["http_headers"]
-        return streams[video][1:]
+def api(path, args):
+    query = args.get("q", [""])[0].strip()
+    if path == "/search" and 0 < len(query) <= 150:
+        page = int(args.get("page", ["0"])[0])
+        if 0 <= page <= 20:
+            return catalog.search(query, page, args.get("sort", [""])[0])
+    if path == "/subscriptions" and len(query) <= 500:
+        return catalog.subscriptions(query)
+    if path == "/home":
+        return catalog.web_cards(catalog.YT)[:12] or catalog.search("популярное сегодня")
+    video = args.get("id", [""])[0]
+    if VIDEO.fullmatch(video):
+        if path == "/details":
+            return catalog.details(video)
+        if path == "/comments":
+            return catalog.comments(video)
+        if path == "/related":
+            return catalog.related(video)
+        if path == "/captions":
+            return catalog.captions(video, args.get("lang", [""])[0])
+        if path in ("/skip", "/dislikes"):
+            return catalog.external(video, path[1:])
+    raise ValueError("Unknown request")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -72,18 +75,18 @@ class Handler(BaseHTTPRequestHandler):
                 if kind == "thumb":
                     return self.forward("https://i.ytimg.com/vi/" + video + "/mqdefault.jpg",
                                         {}, "image/jpeg", head)
-                url, headers = resolve(video)
+                quality = parse_qs(request.query).get("quality", [""])[0]
+                url, headers = resolve(video, quality)
                 return self.forward(url, headers, "video/mp4", head)
-            query = parse_qs(request.query).get("q", [""])[0].strip()
-            if request.path != "/search" or not 0 < len(query) <= 150:
-                return self.send_error(400)
-            data = json.dumps(search(query)).encode()
+            data = json.dumps(api(request.path, parse_qs(request.query))).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             if not head:
                 self.wfile.write(data)
+        except ValueError:
+            self.send_error(400)
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:
@@ -103,3 +106,4 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     ThreadingHTTPServer((args.bind, args.port), Handler).serve_forever()
+
