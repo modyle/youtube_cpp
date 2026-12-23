@@ -1,0 +1,16 @@
+﻿name: Phone ARM
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: [self-hosted, Windows, wp81]
+    steps:
+      - uses: actions/checkout@v4
+      - run: build.cmd
+        shell: cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tube-arm-unsigned
+          path: out/Tube.arm.appx
+          if-no-files-found: error
