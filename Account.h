@@ -54,11 +54,26 @@
     void profile(){
         body->Children->Append(status);
         if(!pairing){
+            auto optional=ref new StackPanel();
+            optional->Visibility=Visibility::Collapsed;
+            action(body,tr(L"Подключить Google")+L" • OAuth",[optional](){
+                optional->Visibility=optional->Visibility==Visibility::Visible?Visibility::Collapsed:Visibility::Visible;
+            });
+            body->Children->Append(optional);
+            auto address=ref new TextBox();
+            address->PlaceholderText=L"HTTPS • OAuth (опционально)";
+            address->Margin=Thickness(12);
+            optional->Children->Append(address);
             auto code=ref new PasswordBox();
             code->PlaceholderText=tr(L"Код подключения с ПК");
             code->Margin=Thickness(12,0,12,0);
-            body->Children->Append(code);
-            action(body,tr(L"Подключить Google"),[this,code](){
+            optional->Children->Append(code);
+            action(optional,tr(L"Подключить Google"),[this,code,address](){
+                try{
+                    auto uri=ref new Uri(address->Text);
+                    if(uri->SchemeName!=L"https"||uri->Host->IsEmpty())throw ref new InvalidArgumentException();
+                    base=L"https://"+uri->Host+L":"+uri->Port.ToString();
+                }catch(Exception^){status->Text=L"HTTPS • OAuth";return;}
                 if(!code->Password->IsEmpty()){pairing=code->Password;show();}
             });
             return;

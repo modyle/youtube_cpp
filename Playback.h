@@ -2,7 +2,7 @@
     void stop(){
         timer->Stop();
         mini=false;
-        player.close();
+        closeTracks();
         playing=Video();
         caption->Text=L"";
         lines.clear();segments.clear();
@@ -75,7 +75,8 @@
                 if(sheet!=sheetIndex){
                     frames->Width=160*columns;
                     frames->Height=90*rows;
-                    frames->Source=ref new Imaging::BitmapImage(ref new Uri(base+L"/story/"+playing.id+L"/"+sheet.ToString()));
+                    if(sheet<0||sheet>=int(sources.boards.size()))return;
+                    frames->Source=ref new Imaging::BitmapImage(ref new Uri(network::stringOf(sources.boards[sheet])));
                     sheetIndex=sheet;
                 }
                 Canvas::SetLeft(frames,-160*(index%columns));
@@ -87,6 +88,7 @@
     }
     void tick(){
         if(!playing.id)return;
+        syncAudio();
         int now=int(player.view()->Position.Duration/10000);
         if(progress&&route.screen==Watch&&!vertical&&progress->Visibility==Visibility::Visible){
             if(previewTicks>0)--previewTicks;
@@ -144,12 +146,9 @@
     }
 
     Str audioChoice,qualityChoice;
-    Str streamUrl(){
-        return base+L"/media/"+playing.id+L"?quality="+qualityChoice+L"&audio="+Uri::EscapeComponent(audioChoice);
-    }
     void changeStream(){
         resume=player.view()->Position.Duration/10000000.0;
-        player.open(streamUrl());
+        playDirect();
     }
     void settingsPanel(Panel^ panel,Str data){
         panel->Children->Clear();
@@ -201,7 +200,7 @@
         }
         if(vertical)shortsTitle->Text=playing.author+L"\n"+playing.title;
         panel->Children->Clear();
-        note(panel,field(data->Data(),L"date")+L"  ·  "+info.views+tr(L" просмотров   ·   ♥ ")+field(data->Data(),L"likes"),14);
+        if(!info.views->IsEmpty())note(panel,info.views+tr(L" просмотров"),14);
         if(info.channel->Length()==24){
             auto channel=row();
             auto name=action(channel,playing.author,[this,info](){minimize();go(Route(Channel,info.channel));});
@@ -255,7 +254,7 @@
         surface->Height=vertical?Window::Current->Bounds.Height*0.68:Window::Current->Bounds.Width*9/16;
         if(vertical&&classic){
             media->AreTransportControlsEnabled=false;
-            surface->Height=Window::Current->Bounds.Height-52;
+            surface->Height=Window::Current->Bounds.Height-(modern?80:94);
             shortsTitle->Visibility=Visibility::Visible;
             shortsTitle->Text=playing.title;
             tool(shortsTools,L"pause",L"",[this](){player.toggle();});
@@ -282,7 +281,14 @@
             audioChoice=L"";
             Str offline=setting(L"downloads");
             bool local=offline&&wcsstr(offline->Data(),playing.id->Data());
-            try{player.open(local?L"ms-appdata:///local/"+playing.id+L".mp4":streamUrl());}
+            closeTracks();
+            sources=yt::Sources();
+            try{
+                if(local){
+                    Str file=L"ms-appdata:///local/"+playing.id;
+                    startTracks(file+L".mp4",setting(L"dual:"+playing.id)?file+L".m4a":nullptr);
+                }
+            }
             catch(Exception^){status->Text=tr(L"Ошибка запуска видео");}
             if(!on(L"incognito"))remember(L"history",playing);
             timer->Start();
@@ -329,7 +335,12 @@
         if(on(L"dislikes"))get(L"/dislikes?id="+playing.id,[this](Str data){
             if(data)status->Text=tr(L"Дизлайки: ")+field(data->Data(),L"dislikes");
         });
-        get(L"/details?id="+playing.id,[this,meta](Str data){route.cache=data;details(meta,data);});
+        get(L"/details?id="+playing.id,[this,meta](Str data){
+            route.cache=data;
+            if(!data){if(!selectedVideo)status->Text=L"YouTube • player недоступен";return;}
+            details(meta,data);
+            if(!selectedVideo)playDirect();
+        });
         if(!vertical){
             auto related=ref new StackPanel();
             body->Children->Append(related);

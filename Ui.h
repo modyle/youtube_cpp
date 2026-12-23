@@ -28,7 +28,7 @@ inline Str field(const wchar_t* item,const wchar_t* key){
     int n=tj_string(tj_field(item,key),result,4600);
     return n>0?ref new String(result,n):L"";
 }
-#include "Locale.h"
+#include "TubeStrings.h"
 static unsigned language=0;
 static bool light=false;
 inline Str tr(const wchar_t* original){
@@ -63,6 +63,7 @@ template<class F> Button^ action(Panel^ parent,Str name,F run,unsigned bg=0x2727
     auto b=ref new Button();
     b->Content=name;
     b->FontSize=15;
+    b->MinWidth=0;
     b->Padding=Thickness(10,6,10,6);
     b->Margin=Thickness(3,2,3,2);
     b->BorderThickness=Thickness(0);
@@ -168,7 +169,7 @@ enum Screen {Home,SearchPage,Shorts,Subscriptions,Library,History,Favorites,Late
              Liked,Channel,Alerts,Settings,Watch,LocalList,Playlists};
 struct Route {
     Screen screen;
-    Str query,sort,cache;
+    Str query,sort,cache,token,nextToken;
     int page;
     double offset;
     Route(Screen view=Home,Str term=L"",Str filter=L"",int index=0):

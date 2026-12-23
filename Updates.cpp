@@ -1,5 +1,5 @@
 ﻿#include <windows.h>
-#include "TinyJson.h"
+#include "InnerHttp.h"
 using namespace Platform;
 using namespace Windows::Foundation;
 using namespace Windows::Storage;
@@ -42,6 +42,23 @@ void notify(String^ data){
 }
 }
 
+namespace {
+void check(HttpClient^ client,BackgroundTaskDeferral^ hold,yt::S ids,yt::S items){
+    if(ids.size()<24){
+        try{notify(network::stringOf(L"["+items+L"]"));}catch(Exception^){}
+        hold->Complete();
+        return;
+    }
+    network::send(client,yt::feed(ids.substr(0,24),L""),[client,hold,ids,items](String^ data){
+        auto rows=items;
+        if(data){
+            auto part=yt::list(data->Data(),L"",2);
+            if(part.size()>2)yt::add(rows,part.substr(1,part.size()-2));
+        }
+        check(client,hold,ids.substr(25),rows);
+    });
+}
+}
 namespace TubeUpdates {
 [Windows::Foundation::Metadata::WebHostHidden]
 public ref class Poll sealed : IBackgroundTask {
@@ -49,8 +66,7 @@ public:
     Poll(){}
     virtual void Run(IBackgroundTaskInstance^ taskInstance){
         auto values=ApplicationData::Current->LocalSettings->Values;
-        if(!values->HasKey(L"server"))return;
-        auto base=safe_cast<String^>(values->Lookup(L"server"));
+
         String^ ids=L"";
         for(auto it=values->First();it->HasCurrent&&ids->Length()<500;it->MoveNext()){
             auto key=it->Current->Key;
@@ -60,13 +76,7 @@ public:
         auto hold=taskInstance->GetDeferral();
         try{
             auto client=ref new HttpClient();
-            auto url=ref new Uri(base+L"/subscriptions?q="+ids);
-            client->GetStringAsync(url)->Completed=ref new AsyncOperationWithProgressCompletedHandler<String^,HttpProgress>(
-                [hold,client](IAsyncOperationWithProgress<String^,HttpProgress>^ request,AsyncStatus state){
-                    try{if(state==AsyncStatus::Completed)notify(request->GetResults());}
-                    catch(Exception^){}
-                    hold->Complete();
-                });
+            check(client,hold,ids->Data(),L"");
         }catch(Exception^){hold->Complete();}
     }
 };

@@ -76,11 +76,9 @@
             card(body,v,true);
             action(body,tr(L"Удалить"),[this,v,group](){
                 if(group==L"downloads"){
-                    auto file=ApplicationData::Current->LocalFolder->GetFileAsync(v.id+L".mp4");
-                    file->Completed=ref new AsyncOperationCompletedHandler<StorageFile^>(
-                        [](IAsyncOperation<StorageFile^>^ op,AsyncStatus state){
-                            if(state==AsyncStatus::Completed)op->GetResults()->DeleteAsync();
-                        });
+                    if(setting(L"dual:"+v.id))removeFile(v.id+L".m4a");
+                    erase(L"dual:"+v.id);
+                    removeFile(v.id+L".mp4");
                 }
                 if(group==L"liked")erase(L"rating:"+v.id);
                 if(group==L"history")erase(L"pos:"+v.id);
@@ -91,25 +89,36 @@
         restoreOffset();
     }
 
+    void removeFile(Str name){
+        auto file=ApplicationData::Current->LocalFolder->GetFileAsync(name);
+        file->Completed=ref new AsyncOperationCompletedHandler<StorageFile^>(
+            [](IAsyncOperation<StorageFile^>^ op,AsyncStatus state){
+                if(state==AsyncStatus::Completed)op->GetResults()->DeleteAsync();
+            });
+    }
     void download(){
         Video v=playing;
         if(setting(L"downloads")&&wcsstr(setting(L"downloads")->Data(),v.id->Data())){
             status->Text=tr(L"Видео уже скачано.");return;
         }
         if(active){status->Text=tr(L"Дождитесь окончания загрузки.");return;}
-        auto url=ref new Uri(streamUrl()+L"&download=1");
+        if(!selectedVideo||!wcsncmp(selectedVideo->Data(),L"ms-appdata:",11))return;
+        downloadTrack(v,selectedVideo,selectedAudio);
+    }
+    void downloadTrack(Video v,Str source,Str audio,bool second=false){
+        auto url=ref new Uri(source);
         auto dispatcher=root->Dispatcher;
         active=true;
         status->Text=tr(L"Загрузка…");
-        auto create=ApplicationData::Current->LocalFolder->CreateFileAsync(v.id+L".mp4",CreationCollisionOption::ReplaceExisting);
+        auto create=ApplicationData::Current->LocalFolder->CreateFileAsync(v.id+(second?L".m4a":L".mp4"),CreationCollisionOption::ReplaceExisting);
         create->Completed=ref new AsyncOperationCompletedHandler<StorageFile^>(
-            [this,v,url,dispatcher](IAsyncOperation<StorageFile^>^ op,AsyncStatus state){
+            [this,v,url,dispatcher,audio,second](IAsyncOperation<StorageFile^>^ op,AsyncStatus state){
                 try{
                     auto file=op->GetResults();
                     auto downloader=ref new BackgroundDownloader();
                     auto transfer=downloader->CreateDownload(url,file);
                     transfer->StartAsync()->Completed=ref new AsyncOperationWithProgressCompletedHandler<DownloadOperation^,DownloadOperation^>(
-                        [this,v,dispatcher,file](IAsyncOperationWithProgress<DownloadOperation^,DownloadOperation^>^ result,AsyncStatus outcome){
+                        [this,v,dispatcher,file,audio,second](IAsyncOperationWithProgress<DownloadOperation^,DownloadOperation^>^ result,AsyncStatus outcome){
                             bool ok=false;
                             try{
                                 if(outcome==AsyncStatus::Completed){
@@ -118,7 +127,10 @@
                                 }
                             }catch(Exception^){}
                             if(!ok)file->DeleteAsync();
-                            dispatcher->RunAsync(Core::CoreDispatcherPriority::Normal,ref new Core::DispatchedHandler([this,v,ok](){
+                            dispatcher->RunAsync(Core::CoreDispatcherPriority::Normal,ref new Core::DispatchedHandler([this,v,ok,audio,second](){
+                                if(ok&&!second&&audio&&!audio->IsEmpty()){downloadTrack(v,audio,nullptr,true);return;}
+                                if(!ok&&second)removeFile(v.id+L".mp4");
+                                if(ok&&second)save(L"dual:"+v.id,L"1");
                                 active=false;
                                 if(ok)remember(L"downloads",v);
                                 if(playing.id==v.id)status->Text=ok?tr(L"Скачано"):tr(L"Ошибка загрузки");

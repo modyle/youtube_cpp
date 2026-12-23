@@ -3,7 +3,7 @@
  xmlns:m="http://schemas.microsoft.com/appx/2014/manifest"
  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
  IgnorableNamespaces="m mp">
- <Identity Name="Modyle.Tube" Publisher="CN=modyle" Version="1.1.0.0" ProcessorArchitecture="arm"/>
+ <Identity Name="Modyle.Tube" Publisher="CN=modyle" Version="1.2.3.0" ProcessorArchitecture="arm"/>
  <mp:PhoneIdentity PhoneProductId="46db9dcf-0982-4449-a58e-3c8d1c591762" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
  <Properties>
   <DisplayName>Tube</DisplayName><PublisherDisplayName>modyle</PublisherDisplayName>

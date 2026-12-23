@@ -8,6 +8,7 @@ using namespace Windows::UI::Xaml;
 using namespace Windows::UI::Xaml::Controls;
 using namespace Windows::UI::Xaml::Media;
 using namespace Windows::Phone::UI::Input;
+#include "RangeStream.h"
 #include "Shell.h"
 namespace Tube {
 Shell* shell;
