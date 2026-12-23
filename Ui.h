@@ -28,7 +28,21 @@ inline Str field(const wchar_t* item,const wchar_t* key){
     int n=tj_string(tj_field(item,key),result,4600);
     return n>0?ref new String(result,n):L"";
 }
+#include "Locale.h"
+static unsigned language=0;
+static bool light=false;
+inline Str tr(const wchar_t* original){
+    if(language)for(unsigned n=0;n<_countof(translations[0].text);++n)
+        if(!wcscmp(original,translations[0].text[n]))return ref new String(translations[language].text[n]);
+    return ref new String(original);
+}
 inline SolidColorBrush^ color(unsigned rgb){
+    if(light){
+        if(rgb==0xffffff)rgb=0x141414;
+        else if(rgb==0x101010)rgb=0xffffff;
+        else if(rgb==0x202020||rgb==0x262626||rgb==0x272727||rgb==0x595959)rgb=0xe6e6e6;
+        else if(rgb==0xcccccc||rgb==0xaaaaaa)rgb=0x535353;
+    }
     return ref new SolidColorBrush(ColorHelper::FromArgb(255,byte(rgb>>16),byte(rgb>>8),byte(rgb)));
 }
 inline StackPanel^ row(){
@@ -52,7 +66,7 @@ template<class F> Button^ action(Panel^ parent,Str name,F run,unsigned bg=0x2727
     b->Padding=Thickness(10,6,10,6);
     b->Margin=Thickness(3,2,3,2);
     b->BorderThickness=Thickness(0);
-    b->Foreground=color(0xffffff);
+    b->Foreground=color(light&&(bg==0xb51830||bg==0x006fa6||bg==0xb91832||bg==0x006eab)?0xfefefe:0xffffff);
     b->Background=color(bg);
     b->Click+=ref new RoutedEventHandler([run](Object^,RoutedEventArgs^){run();});
     parent->Children->Append(b);
@@ -88,7 +102,7 @@ inline bool validId(Str id){
 }
 inline Image^ icon(Str name,double size){
     auto image=ref new Image();
-    image->Source=ref new Imaging::BitmapImage(ref new Uri(L"ms-appx:///Assets/"+name+L".png"));
+    image->Source=ref new Imaging::BitmapImage(ref new Uri(L"ms-appx:///Assets/"+(light?ref new String(L"light-"):ref new String(L""))+name+L".png"));
     image->Height=size;
     image->Stretch=Stretch::Uniform;
     return image;

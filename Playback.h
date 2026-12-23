@@ -55,7 +55,7 @@
             auto& target=sponsor?segments:lines;
             target.clear();
             if(data)for(auto p=tj_first(data->Data());p;p=tj_next(p))target.push_back(Cue(p));
-            if(!sponsor)status->Text=target.empty()?L"Субтитры недоступны":L"Субтитры включены";
+            if(!sponsor)status->Text=target.empty()?tr(L"Субтитры недоступны"):tr(L"Субтитры включены");
         });
     }
     void share(){
@@ -64,28 +64,28 @@
     }
     void comments(Panel^ panel){
         panel->Children->Clear();
-        note(panel,L"Загрузка комментариев…");
+        note(panel,tr(L"Загрузка комментариев…"));
         get(L"/comments?id="+playing.id,[panel](Str data){
             panel->Children->Clear();
             if(data)for(auto p=tj_first(data->Data());p;p=tj_next(p)){
                 note(panel,field(p,L"author")+L"   ·   "+field(p,L"likes")+L" ♥",13);
                 note(panel,field(p,L"text"),16,0xffffff);
             }
-            if(!panel->Children->Size)note(panel,L"Нет доступных комментариев.");
+            if(!panel->Children->Size)note(panel,tr(L"Нет доступных комментариев."));
         });
     }
     void rating(Str choice){
         Str key=L"rating:"+playing.id;
-        if(setting(key)==choice){erase(key);forget(L"liked",playing.id);status->Text=L"Оценка снята";return;}
+        if(setting(key)==choice){erase(key);forget(L"liked",playing.id);status->Text=tr(L"Оценка снята");return;}
         save(key,choice);
         if(choice==L"like")remember(L"liked",playing);
         else forget(L"liked",playing.id);
-        status->Text=choice==L"like"?L"Понравилось • на устройстве":L"Не понравилось • на устройстве";
+        status->Text=choice==L"like"?tr(L"Понравилось • на устройстве"):tr(L"Не понравилось • на устройстве");
     }
 
     void settingsPanel(Panel^ panel,Str data){
         panel->Children->Clear();
-        note(panel,L"Скорость");
+        note(panel,tr(L"Скорость"));
         auto speeds=row();
         for(double speed:{0.5,0.75,1.0,1.25,1.5,2.0})
             action(speeds,speed.ToString()+L"×",[this,speed](){player.view()->PlaybackRate=speed;});
@@ -99,14 +99,14 @@
                 player.open(base+L"/media/"+playing.id+L"?quality="+quality);
             });
         }
-        if(choices->Children->Size){note(panel,L"Качество");strip(panel,choices);}
+        if(choices->Children->Size){note(panel,tr(L"Качество"));strip(panel,choices);}
         auto languages=row();
-        action(languages,L"Выкл.",[this](){lines.clear();caption->Text=L"";});
+        action(languages,tr(L"Выкл."),[this](){lines.clear();caption->Text=L"";});
         for(auto p=tj_first(tj_field(data->Data(),L"languages"));p;p=tj_next(p)){
             Str lang=value(p);
             action(languages,lang,[this,lang](){loadCues(L"/captions?id="+playing.id+L"&lang="+Uri::EscapeComponent(lang),false);});
         }
-        note(panel,L"Субтитры");strip(panel,languages);
+        note(panel,tr(L"Субтитры"));strip(panel,languages);
     }
     void details(Panel^ panel,Str data){
         if(!data)return;
@@ -116,22 +116,22 @@
         playing.channel=info.channel;
         if(vertical)shortsTitle->Text=playing.author+L"\n"+playing.title;
         panel->Children->Clear();
-        note(panel,field(data->Data(),L"date")+L"  ·  "+info.views+L" просмотров   ·   ♥ "+field(data->Data(),L"likes"),14);
+        note(panel,field(data->Data(),L"date")+L"  ·  "+info.views+tr(L" просмотров   ·   ♥ ")+field(data->Data(),L"likes"),14);
         if(info.channel->Length()==24){
             auto channel=row();
             auto name=action(channel,playing.author,[this,info](){minimize();go(Route(Channel,info.channel));});
             name->MaxWidth=Window::Current->Bounds.Width-160;
             Str key=L"@"+info.channel;
-            auto sub=action(channel,setting(key)?L"Вы подписаны":L"Подписаться",[](){},accent);
+            auto sub=action(channel,setting(key)?tr(L"Вы подписаны"):tr(L"Подписаться"),[](){},accent);
             sub->Click+=ref new RoutedEventHandler([this,key](Object^ sender,RoutedEventArgs^){
                 if(setting(key))erase(key);else save(key,playing.author);
-                safe_cast<Button^>(sender)->Content=setting(key)?L"Вы подписаны":L"Подписаться";
-                status->Text=L"Подписки на этом устройстве обновлены";
+                safe_cast<Button^>(sender)->Content=setting(key)?tr(L"Вы подписаны"):tr(L"Подписаться");
+                status->Text=tr(L"Подписки на этом устройстве обновлены");
             });
             strip(panel,channel);
         }
         auto more=ref new StackPanel();
-        action(panel,L"Описание и главы",[this,more,data](){
+        action(panel,tr(L"Описание и главы"),[this,more,data](){
             if(more->Children->Size){more->Children->Clear();return;}
             note(more,field(data->Data(),L"description"));
             for(auto p=tj_first(tj_field(data->Data(),L"chapters"));p;p=tj_next(p)){
@@ -174,14 +174,14 @@
             shortsTitle->Visibility=Visibility::Visible;
             shortsTitle->Text=playing.title;
             tool(shortsTools,L"pause",L"",[this](){player.toggle();});
-            tool(shortsTools,L"like",L"Лайк",[this](){rating(L"like");},true);
-            tool(shortsTools,L"dislike",L"Дизлайк",[this](){rating(L"dislike");},true);
-            tool(shortsTools,L"comments",L"Обсудить",[this](){
+            tool(shortsTools,L"like",tr(L"Лайк"),[this](){rating(L"like");},true);
+            tool(shortsTools,L"dislike",tr(L"Дизлайк"),[this](){rating(L"dislike");},true);
+            tool(shortsTools,L"comments",tr(L"Обсудить"),[this](){
                 surface->Height=Window::Current->Bounds.Height*0.48;
                 body->Children->Clear();
                 comments(body);
             },true);
-            tool(shortsTools,L"share",L"Поделиться",[this](){share();},true);
+            tool(shortsTools,L"share",tr(L"Поделиться"),[this](){share();},true);
             tool(shortsTools,L"more",L"",[this](){surface->Height=Window::Current->Bounds.Height*0.48;});
             navigation();
         }
@@ -194,7 +194,7 @@
             Str offline=setting(L"downloads");
             bool local=offline&&wcsstr(offline->Data(),playing.id->Data());
             try{player.open(local?L"ms-appdata:///local/"+playing.id+L".mp4":base+L"/media/"+playing.id);}
-            catch(Exception^){status->Text=L"Ошибка запуска видео";}
+            catch(Exception^){status->Text=tr(L"Ошибка запуска видео");}
             if(!on(L"incognito"))remember(L"history",playing);
             timer->Start();
             if(on(L"sponsor"))loadCues(L"/skip?id="+playing.id,true);
@@ -220,7 +220,7 @@
             int total=int(queue.size());
             action(next,L"‹",[this](){advance(-1);});
             note(next,number.ToString()+L" / "+total.ToString());
-            action(next,L"Следующее ›",[this](){advance(1);});
+            action(next,tr(L"Следующее ›"),[this](){advance(1);});
             strip(body,next);
         }
         auto meta=ref new StackPanel();
@@ -238,7 +238,7 @@
         body->Children->Append(status);
         body->Children->Append(sheet);
         if(on(L"dislikes"))get(L"/dislikes?id="+playing.id,[this](Str data){
-            if(data)status->Text=L"Дизлайки: "+field(data->Data(),L"dislikes");
+            if(data)status->Text=tr(L"Дизлайки: ")+field(data->Data(),L"dislikes");
         });
         get(L"/details?id="+playing.id,[this,meta](Str data){route.cache=data;details(meta,data);});
         if(!vertical){
@@ -247,7 +247,7 @@
             get(L"/related?id="+playing.id,[this,related](Str data){
                 auto results=parseVideos(data);
                 if(results.empty())return;
-                note(related,L"Похожие видео",19,0xffffff);
+                note(related,tr(L"Похожие видео"),19,0xffffff);
                 if(queue.empty()){queue.push_back(playing);cursor=0;}
                 if(cursor+1==queue.size())queue.insert(queue.end(),results.begin(),results.end());
                 for(auto v:results)card(related,v,true);

@@ -88,9 +88,22 @@ class Shell {
         go(Route(screen),true);
     }
     void preferences(){
+        auto locale=ref new ComboBox();
+        locale->Header=tr(L"Язык");
+        locale->Margin=Thickness(12);
+        for(auto& lang:translations)locale->Items->Append(ref new String(lang.tag));
+        locale->SelectedIndex=language;
+        body->Children->Append(locale);
+        toggleSetting(body,tr(L"Светлая тема"),L"light");
+        action(body,tr(L"Применить"),[this,locale](){
+            language=locale->SelectedIndex<0?0:locale->SelectedIndex;
+            save(L"lang",ref new String(translations[language].tag));
+            theme();
+            show();
+        });
         note(body,L"TUBE",16,0xff4961);
-        note(body,L"Интерфейс",34,0xffffff);
-        note(body,L"Адрес bridge.py в локальной сети");
+        note(body,tr(L"Интерфейс"),34,0xffffff);
+        note(body,tr(L"Адрес bridge.py в локальной сети"));
         auto address=ref new TextBox();
         address->Margin=Thickness(12);
         address->PlaceholderText=L"http://192.168.1.5:8765";
@@ -108,21 +121,21 @@ class Shell {
                 save(L"style",common?L"common":L"system");
                 classic=common;
                 tab(Home);
-            }catch(Exception^){status->Text=L"Проверьте адрес, включая http:// и порт.";}
+            }catch(Exception^){status->Text=tr(L"Проверьте адрес, включая http:// и порт.");}
         };
         action(body,L"YouTube UWP",[choose](){choose(true);},0xb91832);
-        action(body,modern?L"Системный • Windows 10 Mobile":L"Системный • Windows Phone 8.1",
+        action(body,modern?tr(L"Системный • Windows 10 Mobile"):tr(L"Системный • Windows Phone 8.1"),
             [choose](){choose(false);},0x006eab);
         body->Children->Append(status);
-        if(base)action(body,L"Назад",[this](){back();});
-        note(body,L"Воспроизведение",22,0xffffff);
-        toggleSetting(body,L"Следующее видео автоматически",L"auto");
-        toggleSetting(body,L"Продолжать с места остановки",L"resume");
-        toggleSetting(body,L"Не сохранять историю",L"incognito");
-        toggleSetting(body,L"Полный экран при повороте",L"rotate");
-        toggleSetting(body,L"Зациклить Shorts",L"loop");
-        note(body,L"Внешние сервисы получают ID открытого видео.");
-        toggleSetting(body,L"SponsorBlock • пропуск рекламы",L"sponsor");
+        if(base)action(body,tr(L"Назад"),[this](){back();});
+        note(body,tr(L"Воспроизведение"),22,0xffffff);
+        toggleSetting(body,tr(L"Следующее видео автоматически"),L"auto");
+        toggleSetting(body,tr(L"Продолжать с места остановки"),L"resume");
+        toggleSetting(body,tr(L"Не сохранять историю"),L"incognito");
+        toggleSetting(body,tr(L"Полный экран при повороте"),L"rotate");
+        toggleSetting(body,tr(L"Зациклить Shorts"),L"loop");
+        note(body,tr(L"Внешние сервисы получают ID открытого видео."));
+        toggleSetting(body,tr(L"SponsorBlock • пропуск рекламы"),L"sponsor");
         toggleSetting(body,L"Return YouTube Dislike",L"dislikes");
     }
 
@@ -150,7 +163,8 @@ class Shell {
         commands->HorizontalAlignment=HorizontalAlignment::Right;
         if(route.screen==Library)tool(commands,L"settings",L"",[this](){go(Settings);});
         else tool(commands,L"notifications",L"",[this](){go(Alerts);});
-        tool(commands,L"search",L"",[this](){go(SearchPage);});
+        if(route.screen==SearchPage)tool(commands,L"microphone",L"",[this](){voice();});
+        else tool(commands,L"search",L"",[this](){go(SearchPage);});
         bar->Children->Append(commands);
         header->Children->Append(bar);
     }
@@ -163,7 +177,7 @@ class Shell {
             auto view=screens[i];
             bar->ColumnDefinitions->Append(ref new ColumnDefinition());
             Str image=ref new String(images[i]);
-            auto button=tool(bar,image+(route.screen==view?L"-icon-active":L"-icon"),ref new String(names[i]),
+            auto button=tool(bar,image+(route.screen==view?L"-icon-active":L"-icon"),tr(names[i]),
                              [this,view](){tab(view);},true);
             button->Height=50;
             stretch(button);
@@ -191,6 +205,7 @@ class Shell {
             badge->VerticalAlignment=VerticalAlignment::Bottom;
             badge->Margin=Thickness(6);
             auto t=label(video.duration,12);
+            t->Foreground=color(0xfefefe);
             t->Margin=Thickness(4,1,4,1);
             badge->Child=t;
             cover->Children->Append(badge);
@@ -198,7 +213,7 @@ class Shell {
         auto description=ref new StackPanel();
         note(description,video.title,16,0xffffff);
         Str sub=video.author;
-        if(!video.views->IsEmpty())sub=sub+L"  ·  "+video.views+L" просмотров";
+        if(!video.views->IsEmpty())sub=sub+L"  ·  "+video.views+tr(L" просмотров");
         if(!sub->IsEmpty())note(description,sub,13,0xaaaaaa);
         if(classic&&!compact){
             cover->Height=Window::Current->Bounds.Width*9/16;
@@ -238,7 +253,7 @@ class Shell {
             Str name=field(data->Data(),L"name");
             note(labels,name,20,0xffffff);
             Str followers=field(data->Data(),L"followers");
-            if(!followers->IsEmpty())note(labels,followers+L" подписчиков");
+            if(!followers->IsEmpty())note(labels,followers+tr(L" подписчиков"));
             info->Children->Append(labels);
             panel->Children->Append(info);
             auto about=label(field(data->Data(),L"description"),13,0xaaaaaa);
@@ -249,11 +264,11 @@ class Shell {
             });
             panel->Children->Append(about);
             Str key=L"@"+id;
-            auto button=action(panel,setting(key)?L"Вы подписаны":L"Подписаться",[](){});
+            auto button=action(panel,setting(key)?tr(L"Вы подписаны"):tr(L"Подписаться"),[](){});
             button->HorizontalAlignment=HorizontalAlignment::Stretch;
             button->Click+=ref new RoutedEventHandler([key,name](Object^ sender,RoutedEventArgs^){
                 if(setting(key))erase(key);else save(key,name);
-                safe_cast<Button^>(sender)->Content=setting(key)?L"Вы подписаны":L"Подписаться";
+                safe_cast<Button^>(sender)->Content=setting(key)?tr(L"Вы подписаны"):tr(L"Подписаться");
             });
         });
     }
@@ -268,17 +283,46 @@ class Shell {
             ++count;
         }
         status->Visibility=count?Visibility::Collapsed:Visibility::Visible;
-        status->Text=L"Нет результатов";
+        status->Text=tr(L"Нет результатов");
+    }
+    void voice(){
+        using namespace Windows::Media::SpeechRecognition;
+        auto dispatcher=root->Dispatcher;
+        unsigned current=serial;
+        auto finish=[this,dispatcher,current](Str text){
+            dispatcher->RunAsync(Core::CoreDispatcherPriority::Normal,ref new Core::DispatchedHandler([this,current,text](){
+                if(current!=serial)return;
+                if(text&&!text->IsEmpty())search(text);
+                else note(body,tr(L"Голосовой поиск недоступен"));
+            }));
+        };
+        try{
+            auto recognizer=ref new SpeechRecognizer();
+            recognizer->CompileConstraintsAsync()->Completed=ref new AsyncOperationCompletedHandler<SpeechRecognitionCompilationResult^>(
+                [recognizer,dispatcher,finish](IAsyncOperation<SpeechRecognitionCompilationResult^>^ op,AsyncStatus state){
+                    if(state!=AsyncStatus::Completed||op->GetResults()->Status!=SpeechRecognitionResultStatus::Success){
+                        finish(nullptr);return;
+                    }
+                    dispatcher->RunAsync(Core::CoreDispatcherPriority::Normal,ref new Core::DispatchedHandler([recognizer,finish](){
+                        try{
+                            recognizer->RecognizeWithUIAsync()->Completed=ref new AsyncOperationCompletedHandler<SpeechRecognitionResult^>(
+                                [recognizer,finish](IAsyncOperation<SpeechRecognitionResult^>^ op,AsyncStatus state){
+                                    finish(state==AsyncStatus::Completed?op->GetResults()->Text:nullptr);
+                                });
+                        }catch(Exception^){finish(nullptr);}
+                    }));
+                });
+        }catch(Exception^){finish(nullptr);}
     }
     void searchBox(){
         auto box=ref new TextBox();
-        box->PlaceholderText=L"Запрос, канал, ссылка или ID";
+        box->PlaceholderText=tr(L"Запрос, канал, ссылка или ID");
         box->MaxLength=150;
         box->Text=route.query;
         box->Margin=Thickness(8,0,80,0);
         auto panel=ref new Grid();
         panel->Children->Append(box);
-        right(action(panel,L"Найти",[this,box](){search(box->Text);},accent));
+        right(action(panel,tr(L"Найти"),[this,box](){search(box->Text);},accent));
         box->KeyDown+=ref new XInput::KeyEventHandler([this](Object^ sender,XInput::KeyRoutedEventArgs^ e){
             if(e->Key==Windows::System::VirtualKey::Enter)search(safe_cast<TextBox^>(sender)->Text);
         });
@@ -302,14 +346,14 @@ class Shell {
     void render(Str json){
         status->Visibility=Visibility::Visible;
         if(!json){
-            status->Text=L"Не удалось загрузить ленту. Проверьте подключение и сервер.";
-            action(body,L"Повторить",[this](){show();});
+            status->Text=tr(L"Не удалось загрузить ленту. Проверьте подключение и сервер.");
+            action(body,tr(L"Повторить"),[this](){show();});
             return;
         }
         route.cache=json;
         if(route.sort==L"channels"||route.sort==L"playlists"){collections(json);return;}
         auto videos=parseVideos(json);
-        if(videos.empty()){status->Text=L"Нет результатов.";return;}
+        if(videos.empty()){status->Text=tr(L"Нет результатов.");return;}
         status->Visibility=Visibility::Collapsed;
         if(route.screen==Shorts){
             stop();queue=videos;
@@ -326,7 +370,7 @@ class Shell {
         }
         if(route.screen==Alerts&&body->Children->Size==1)status->Visibility=Visibility::Visible;
         if((route.screen==SearchPage||route.screen==Channel)&&videos.size()>=12&&route.page<20)
-            action(body,L"Далее →",[this](){go(Route(route.screen,route.query,route.sort,route.page+1));});
+            action(body,tr(L"Далее →"),[this](){go(Route(route.screen,route.query,route.sort,route.page+1));});
         restoreOffset();
     }
     void restoreOffset(){
@@ -341,14 +385,14 @@ class Shell {
         if(route.screen==Home){
             top(L"YouTube");
             auto tabs=row();
-            action(tabs,L"Все",[this](){tab(Home);},0x595959);
+            action(tabs,tr(L"Все"),[this](){tab(Home);},0x595959);
             for(auto name:{L"Музыка",L"Игры",L"Технологии",L"Кино",L"Спорт",L"Новости"}){
-                Str term=ref new String(name);
+                Str term=tr(name);
                 action(tabs,term,[this,term](){search(term);});
             }
             strip(header,tabs);
         }else if(route.screen==Subscriptions||route.screen==Alerts){
-            top(route.screen==Alerts?L"Уведомления":L"Подписки");
+            top(route.screen==Alerts?tr(L"Уведомления"):tr(L"Подписки"));
             auto channels=row();
             Str ids=L"";
             for(auto it=ApplicationData::Current->LocalSettings->Values->First();it->HasCurrent;it->MoveNext()){
@@ -359,41 +403,41 @@ class Shell {
                 ids=ids+id+L",";
                 action(channels,safe_cast<Str>(entry->Value),[this,id](){go(Route(Channel,id));});
             }
-            if(ids->IsEmpty()){note(body,L"Подпишитесь на канал под видео.");return;}
+            if(ids->IsEmpty()){note(body,tr(L"Подпишитесь на канал под видео."));return;}
             strip(body,channels);
             path=L"/subscriptions?q="+ids;
         }else if(route.screen==Shorts){
             path=L"/search?q="+Uri::EscapeComponent(route.query->IsEmpty()?L"shorts":route.query)+L"&sort=shorts";
         }else{
             bool channel=route.screen==Channel;
-            top(channel?L"Канал":L"Поиск");
+            top(channel?tr(L"Канал"):tr(L"Поиск"));
             if(!channel)searchBox();else channelCard();
             if(route.query->IsEmpty()){
-                note(body,L"Недавние запросы",18,0xffffff);
+                note(body,tr(L"Недавние запросы"),18,0xffffff);
                 for(int i=0;i<8;i++){
                     auto q=setting(L"query"+i.ToString());
                     if(q)action(body,q,[this,q](){search(q);});
                 }
-                action(body,L"Очистить",[this](){
+                action(body,tr(L"Очистить"),[this](){
                     for(int i=0;i<8;i++)erase(L"query"+i.ToString());
                     show();
                 });
                 return;
             }
             auto tabs=row();
-            filter(tabs,L"Видео",L"");
+            filter(tabs,tr(L"Видео"),L"");
             action(tabs,L"Shorts",[this,channel](){
                 if(channel)go(Route(Channel,route.query,L"shorts"));
                 else go(Route(Shorts,route.query));
             });
-            filter(tabs,L"Эфиры",channel?L"streams":L"live");
-            if(!channel){filter(tabs,L"Сначала новые",L"date");filter(tabs,L"Просмотры",L"views");}
-            filter(tabs,L"Плейлисты",L"playlists");
-            if(!channel)filter(tabs,L"Каналы",L"channels");
+            filter(tabs,tr(L"Эфиры"),channel?L"streams":L"live");
+            if(!channel){filter(tabs,tr(L"Сначала новые"),L"date");filter(tabs,tr(L"Просмотры"),L"views");}
+            filter(tabs,tr(L"Плейлисты"),L"playlists");
+            if(!channel)filter(tabs,tr(L"Каналы"),L"channels");
             strip(header,tabs);
             path=L"/search?q="+Uri::EscapeComponent(route.query)+L"&sort="+route.sort+L"&page="+route.page.ToString();
         }
-        status->Text=L"Загрузка…";
+        status->Text=tr(L"Загрузка…");
         body->Children->Append(status);
         if(route.cache)render(route.cache);
         else get(path,[this](Str data){render(data);});
@@ -403,6 +447,11 @@ class Shell {
 #include "Playback.h"
 
     Grid^ overlay;
+    void theme(){
+        light=on(L"light");
+        root->RequestedTheme=light?ElementTheme::Light:ElementTheme::Dark;
+        root->Background=color(0x101010);
+    }
     void show(){
         clear();
         overlay->Children->Clear();
@@ -444,7 +493,7 @@ class Shell {
             else if(vertical||on(L"auto"))advance(1);
         });
         player.view()->MediaFailed+=ref new ExceptionRoutedEventHandler([this](Object^,ExceptionRoutedEventArgs^){
-            status->Text=L"Видео недоступно. Проверьте подключение и журнал bridge.py.";
+            status->Text=tr(L"Видео недоступно. Проверьте подключение и журнал bridge.py.");
         });
         surface->ManipulationMode=XInput::ManipulationModes::TranslateY;
         surface->ManipulationCompleted+=ref new XInput::ManipulationCompletedEventHandler(
@@ -519,6 +568,12 @@ public:
         root->Children->Append(footer);
         Window::Current->Content=root;
         events();
+        auto selected=setting(L"lang");
+        if(selected)for(unsigned i=0;i<_countof(translations);++i)
+            if(!wcscmp(selected->Data(),translations[i].tag))language=i;
+        theme();
+        shortsTitle->Foreground=color(0xfefefe);
+        caption->Foreground=color(0xfefefe);
         if(!setting(L"migrated")){
             Videos old;
             for(auto it=ApplicationData::Current->LocalSettings->Values->First();it->HasCurrent;it->MoveNext()){

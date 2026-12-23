@@ -28,20 +28,20 @@
     }
     void library(){
         if(route.screen==Library){
-            top(L"Вы");
+            top(tr(L"Вы"));
             profile();
-            note(body,L"На этом устройстве",20,0xffffff);
-            action(body,L"История просмотров",[this](){go(History);});
-            action(body,L"Посмотреть позже",[this](){go(Later);});
-            action(body,L"Понравившиеся",[this](){go(Liked);});
-            action(body,L"Избранное",[this](){go(Favorites);});
-            action(body,L"Плейлисты",[this](){go(Playlists);});
-            tool(body,L"download",L"Скачанные",[this](){go(Downloads);});
-            tool(body,L"settings",L"Настройки",[this](){go(Settings);});
+            note(body,tr(L"На этом устройстве"),20,0xffffff);
+            action(body,tr(L"История просмотров"),[this](){go(History);});
+            action(body,tr(L"Посмотреть позже"),[this](){go(Later);});
+            action(body,tr(L"Понравившиеся"),[this](){go(Liked);});
+            action(body,tr(L"Избранное"),[this](){go(Favorites);});
+            action(body,tr(L"Плейлисты"),[this](){go(Playlists);});
+            tool(body,L"download",tr(L"Скачанные"),[this](){go(Downloads);});
+            tool(body,L"settings",tr(L"Настройки"),[this](){go(Settings);});
             return;
         }
         if(route.screen==Playlists){
-            top(L"Плейлисты");
+            top(tr(L"Плейлисты"));
             for(auto it=ApplicationData::Current->LocalSettings->Values->First();it->HasCurrent;it->MoveNext()){
                 auto key=it->Current->Key;
                 if(key->Length()>3&&!wcsncmp(key->Data(),L"pl:",3)){
@@ -49,32 +49,32 @@
                     action(body,name,[this,key](){go(Route(LocalList,key));});
                 }
             }
-            note(body,L"Создайте список под видео или откройте ссылку на плейлист YouTube через поиск.");
+            note(body,tr(L"Создайте список под видео или откройте ссылку на плейлист YouTube через поиск."));
             return;
         }
         Str group=L"history";
-        Str title=L"История";
+        Str title=tr(L"История");
         switch(route.screen){
-        case Favorites: group=L"favorites";title=L"Избранное";break;
-        case Downloads: group=L"downloads";title=L"Скачанные";break;
-        case Later: group=L"later";title=L"Позже";break;
-        case Liked: group=L"liked";title=L"Понравившиеся";break;
+        case Favorites: group=L"favorites";title=tr(L"Избранное");break;
+        case Downloads: group=L"downloads";title=tr(L"Скачанные");break;
+        case Later: group=L"later";title=tr(L"Позже");break;
+        case Liked: group=L"liked";title=tr(L"Понравившиеся");break;
         case LocalList: group=route.query;title=ref new String(group->Data()+3);break;
         default: break;
         }
         top(title);
         auto items=list(group);
-        if(items.empty())note(body,L"Пока пусто");
-        if(route.screen==History)action(body,L"Очистить историю",[this](){
+        if(items.empty())note(body,tr(L"Пока пусто"));
+        if(route.screen==History)action(body,tr(L"Очистить историю"),[this](){
             for(auto v:list(L"history"))erase(L"pos:"+v.id);
             erase(L"history");show();
         });
-        if(route.screen==LocalList&&!items.empty())action(body,L"Воспроизвести все",[this,items](){
+        if(route.screen==LocalList&&!items.empty())action(body,tr(L"Воспроизвести все"),[this,items](){
             queue=items;cursor=0;vertical=false;playing=queue[0];go(Watch);
         },accent);
         for(auto v:items){
             card(body,v,true);
-            action(body,L"Удалить",[this,v,group](){
+            action(body,tr(L"Удалить"),[this,v,group](){
                 if(group==L"downloads"){
                     auto file=ApplicationData::Current->LocalFolder->GetFileAsync(v.id+L".mp4");
                     file->Completed=ref new AsyncOperationCompletedHandler<StorageFile^>(
@@ -94,13 +94,13 @@
     void download(){
         Video v=playing;
         if(setting(L"downloads")&&wcsstr(setting(L"downloads")->Data(),v.id->Data())){
-            status->Text=L"Видео уже скачано.";return;
+            status->Text=tr(L"Видео уже скачано.");return;
         }
-        if(active){status->Text=L"Дождитесь окончания загрузки.";return;}
+        if(active){status->Text=tr(L"Дождитесь окончания загрузки.");return;}
         auto url=ref new Uri(base+L"/media/"+v.id+L"?download=1");
         auto dispatcher=root->Dispatcher;
         active=true;
-        status->Text=L"Загрузка…";
+        status->Text=tr(L"Загрузка…");
         auto create=ApplicationData::Current->LocalFolder->CreateFileAsync(v.id+L".mp4",CreationCollisionOption::ReplaceExisting);
         create->Completed=ref new AsyncOperationCompletedHandler<StorageFile^>(
             [this,v,url,dispatcher](IAsyncOperation<StorageFile^>^ op,AsyncStatus state){
@@ -121,13 +121,13 @@
                             dispatcher->RunAsync(Core::CoreDispatcherPriority::Normal,ref new Core::DispatchedHandler([this,v,ok](){
                                 active=false;
                                 if(ok)remember(L"downloads",v);
-                                if(playing.id==v.id)status->Text=ok?L"Скачано":L"Ошибка загрузки";
+                                if(playing.id==v.id)status->Text=ok?tr(L"Скачано"):tr(L"Ошибка загрузки");
                                 if(route.screen==Downloads)show();
                             }));
                         });
                 }catch(Exception^){
                     dispatcher->RunAsync(Core::CoreDispatcherPriority::Normal,ref new Core::DispatchedHandler([this](){
-                        active=false;status->Text=L"Не удалось сохранить файл.";
+                        active=false;status->Text=tr(L"Не удалось сохранить файл.");
                     }));
                 }
             });
@@ -137,16 +137,16 @@
         panel->Children->Clear();
         for(auto key:{L"favorites",L"later"}){
             Str group=ref new String(key);
-            action(panel,group==L"favorites"?L"В избранное":L"Посмотреть позже",[this,group](){
-                remember(group,playing);status->Text=L"Сохранено";
+            action(panel,group==L"favorites"?tr(L"В избранное"):tr(L"Посмотреть позже"),[this,group](){
+                remember(group,playing);status->Text=tr(L"Сохранено");
             });
         }
         auto name=ref new TextBox();
-        name->PlaceholderText=L"Название плейлиста";
+        name->PlaceholderText=tr(L"Название плейлиста");
         name->MaxLength=48;
         panel->Children->Append(name);
-        action(panel,L"Добавить в плейлист",[this,name](){
-            if(!name->Text->IsEmpty()){remember(L"pl:"+name->Text,playing);status->Text=L"Сохранено";}
+        action(panel,tr(L"Добавить в плейлист"),[this,name](){
+            if(!name->Text->IsEmpty()){remember(L"pl:"+name->Text,playing);status->Text=tr(L"Сохранено");}
         });
     }
 

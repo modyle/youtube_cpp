@@ -20,5 +20,5 @@
    </m:VisualElements>
   </Application>
  </Applications>
- <Capabilities><Capability Name="internetClientServer"/><Capability Name="privateNetworkClientServer"/></Capabilities>
+ <Capabilities><Capability Name="internetClientServer"/><Capability Name="privateNetworkClientServer"/><DeviceCapability Name="microphone"/></Capabilities>
 </Package>

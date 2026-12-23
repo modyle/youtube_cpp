@@ -2,7 +2,7 @@
     Str pairing;
     template<class F> void account(Str op,Str id,Str input,F callback){
         if(!pairing||!base||wcsncmp(base->Data(),L"https://",8)){
-            status->Text=L"Для подключения Google нужен адрес HTTPS и код ПК.";return;
+            status->Text=tr(L"Для подключения Google нужен адрес HTTPS и код ПК.");return;
         }
         Str form=L"token="+Uri::EscapeComponent(pairing)+L"&op="+op+L"&id="+Uri::EscapeComponent(id)+L"&value="+Uri::EscapeComponent(input);
         auto data=ref new HttpStringContent(form,Windows::Storage::Streams::UnicodeEncoding::Utf8,L"application/x-www-form-urlencoded");
@@ -12,7 +12,7 @@
             dispatcher->RunAsync(Core::CoreDispatcherPriority::Normal,ref new Core::DispatchedHandler([this,current,callback,json](){
                 if(current!=serial)return;
                 if(!json||!tj_valid(json->Data())){
-                    status->Text=L"Ошибка Google. Проверьте код, доступ и подключение HTTPS.";return;
+                    status->Text=tr(L"Ошибка Google. Проверьте код, доступ и подключение HTTPS.");return;
                 }
                 status->Text=L"";
                 callback(json);
@@ -33,7 +33,7 @@
             });
     }
     void submit(Str op,Str id,Str input){
-        account(op,id,input,[this](Str){status->Text=L"Готово • YouTube";});
+        account(op,id,input,[this](Str){status->Text=tr(L"Готово • YouTube");});
     }
     void cloudLists(Panel^ panel,Str op,bool add=false){
         account(op,L"",L"",[this,panel,op,add](Str data){
@@ -48,17 +48,17 @@
                     else go(Route(op==L"subscriptions"?Channel:SearchPage,id));
                 });
             }
-            if(!panel->Children->Size)note(panel,L"Пока пусто");
+            if(!panel->Children->Size)note(panel,tr(L"Пока пусто"));
         });
     }
     void profile(){
         body->Children->Append(status);
         if(!pairing){
             auto code=ref new PasswordBox();
-            code->PlaceholderText=L"Код подключения с ПК";
+            code->PlaceholderText=tr(L"Код подключения с ПК");
             code->Margin=Thickness(12,0,12,0);
             body->Children->Append(code);
-            action(body,L"Подключить Google",[this,code](){
+            action(body,tr(L"Подключить Google"),[this,code](){
                 if(!code->Password->IsEmpty()){pairing=code->Password;show();}
             });
             return;
@@ -68,50 +68,50 @@
         account(L"profile",L"",L"",[name](Str result){name->Text=field(result->Data(),L"name");});
         auto panel=ref new StackPanel();
         auto bar=row();
-        action(bar,L"Подписки",[this,panel](){cloudLists(panel,L"subscriptions");});
-        action(bar,L"Плейлисты",[this,panel](){cloudLists(panel,L"playlists");});
-        action(bar,L"Лайки",[this,panel](){cloudLists(panel,L"liked");});
-        action(bar,L"Отключить",[this](){pairing=nullptr;show();});
+        action(bar,tr(L"Подписки"),[this,panel](){cloudLists(panel,L"subscriptions");});
+        action(bar,tr(L"Плейлисты"),[this,panel](){cloudLists(panel,L"playlists");});
+        action(bar,tr(L"Лайки"),[this,panel](){cloudLists(panel,L"liked");});
+        action(bar,tr(L"Отключить"),[this](){pairing=nullptr;show();});
         strip(body,bar);
         body->Children->Append(panel);
         auto nameBox=ref new TextBox();
-        nameBox->PlaceholderText=L"Новый плейлист YouTube";
+        nameBox->PlaceholderText=tr(L"Новый плейлист YouTube");
         nameBox->MaxLength=100;
         body->Children->Append(nameBox);
-        action(body,L"Создать закрытый плейлист",[this,nameBox](){
+        action(body,tr(L"Создать закрытый плейлист"),[this,nameBox](){
             if(!nameBox->Text->IsEmpty())submit(L"playlist",L"",nameBox->Text);
         });
     }
     void cloudVideo(Panel^ panel){
         panel->Children->Clear();
-        note(panel,L"Действия от имени аккаунта YouTube",17,0xffffff);
+        note(panel,tr(L"Действия от имени аккаунта YouTube"),17,0xffffff);
         auto buttons=row();
-        action(buttons,L"Нравится",[this](){submit(L"rate",playing.id,L"like");});
-        action(buttons,L"Не нравится",[this](){submit(L"rate",playing.id,L"dislike");});
-        action(buttons,L"Убрать оценку",[this](){submit(L"rate",playing.id,L"none");});
+        action(buttons,tr(L"Нравится"),[this](){submit(L"rate",playing.id,L"like");});
+        action(buttons,tr(L"Не нравится"),[this](){submit(L"rate",playing.id,L"dislike");});
+        action(buttons,tr(L"Убрать оценку"),[this](){submit(L"rate",playing.id,L"none");});
         strip(panel,buttons);
         if(playing.channel->Length()==24){
-            action(panel,L"Подписаться на YouTube",[this](){submit(L"follow",playing.channel,L"");});
-            action(panel,L"Отписаться на YouTube",[this](){submit(L"unfollow",playing.channel,L"");});
+            action(panel,tr(L"Подписаться на YouTube"),[this](){submit(L"follow",playing.channel,L"");});
+            action(panel,tr(L"Отписаться на YouTube"),[this](){submit(L"unfollow",playing.channel,L"");});
         }
         auto compose=ref new TextBox();
         compose->MaxLength=1000;
-        compose->PlaceholderText=L"Текст комментария или чата";
+        compose->PlaceholderText=tr(L"Текст комментария или чата");
         panel->Children->Append(compose);
-        action(panel,L"Опубликовать комментарий",[this,compose](){
+        action(panel,tr(L"Опубликовать комментарий"),[this,compose](){
             if(!compose->Text->IsEmpty())submit(L"comment",playing.id,compose->Text);
         });
         auto result=ref new StackPanel();
-        action(panel,L"Открыть / обновить чат",[this,result](){
+        action(panel,tr(L"Открыть / обновить чат"),[this,result](){
             account(L"chat",playing.id,L"",[result](Str data){
                 result->Children->Clear();
                 for(auto p=tj_first(data->Data());p;p=tj_next(p))note(result,field(p,L"author")+L" • "+field(p,L"text"));
             });
         });
-        action(panel,L"Отправить в чат",[this,compose](){
+        action(panel,tr(L"Отправить в чат"),[this,compose](){
             if(!compose->Text->IsEmpty())submit(L"send",playing.id,compose->Text);
         });
-        action(panel,L"Добавить в плейлист YouTube…",[this,result](){cloudLists(result,L"playlists",true);});
+        action(panel,tr(L"Добавить в плейлист YouTube…"),[this,result](){cloudLists(result,L"playlists",true);});
         panel->Children->Append(result);
     }
 
