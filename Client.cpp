@@ -13,9 +13,10 @@ namespace Tube {
 Shell* shell;
 ref class App sealed : Application {
 protected:
-    virtual void OnLaunched(Windows::ApplicationModel::Activation::LaunchActivatedEventArgs^) override {
+    virtual void OnLaunched(Windows::ApplicationModel::Activation::LaunchActivatedEventArgs^ args) override {
         if(!shell)shell=new Shell();
         Window::Current->Activate();
+        shell->launch(args->Arguments);
     }
 };
 }

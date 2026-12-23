@@ -199,11 +199,20 @@ def tracks(info):
     return result
 
 
+def storyboard(info):
+    return next((f for f in info.get("formats", []) if f.get("format_id") == "sb1"
+                 and f.get("fragments") and f.get("columns") and f.get("rows")), {})
+
+
 def details(video):
     info = metadata(video)
     row = next(cards([info]))
     langs = sorted(tracks(info), key=lambda x: (x not in ("ru", "en"), x))
-    row.update(description=(info.get("description") or "")[:4500],
+    board = storyboard(info)
+    row.update(seconds=str(int(info.get("duration") or 0)),
+               fps=str(int((board.get("fps") or 0)*100000)),
+               cols=str(board.get("columns") or 0), rows=str(board.get("rows") or 0),
+               description=(info.get("description") or "")[:4500],
                likes=str(info.get("like_count") or ""), date=info.get("upload_date") or "",
                followers=str(info.get("channel_follower_count") or ""),
                comments=str(info.get("comment_count") or ""),

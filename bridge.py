@@ -81,6 +81,13 @@ class Handler(BaseHTTPRequestHandler):
         request = urlsplit(self.path)
         match = re.fullmatch(r"/(thumb|media)/([\w-]{11})", request.path, re.ASCII)
         try:
+            sheet = re.fullmatch(r"/story/([\w-]{11})/(\d{1,4})", request.path, re.ASCII)
+            if sheet:
+                fragments = catalog.storyboard(catalog.metadata(sheet[1])).get("fragments", [])
+                index = int(sheet[2])
+                if index >= len(fragments):
+                    return self.send_error(404)
+                return self.forward(fragments[index]["url"], {}, "image/jpeg", head)
             artwork = re.fullmatch(r"/(avatar|banner)/(UC[\w-]{22})", request.path, re.ASCII)
             if artwork:
                 image = catalog.artwork(artwork[2], artwork[1])

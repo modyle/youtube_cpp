@@ -50,6 +50,11 @@ class Shell {
         header->Children->Clear();
         body->Children->Clear();
         footer->Children->Clear();
+        if(preview){
+            unsigned index=0;
+            if(surface->Children->IndexOf(preview,&index))surface->Children->RemoveAt(index);
+            preview=nullptr;progress=nullptr;frames=nullptr;
+        }
         shortsTools->Children->Clear();
         shortsTitle->Visibility=Visibility::Collapsed;
         surface->Visibility=Visibility::Collapsed;
@@ -87,6 +92,35 @@ class Shell {
         if(screen!=Home)trail.push_back(Route());
         go(Route(screen),true);
     }
+    void notifications(bool enabled){
+        using namespace Windows::ApplicationModel::Background;
+        auto tasks=BackgroundTaskRegistration::AllTasks;
+        for(auto it=tasks->First();it->HasCurrent;it->MoveNext()){
+            auto task=it->Current->Value;
+            if(task->Name==L"TubeSubscriptions"){task->Unregister(true);break;}
+        }
+        save(L"notifications",L"0");
+        if(!enabled)return;
+        auto dispatcher=root->Dispatcher;
+        BackgroundExecutionManager::RequestAccessAsync()->Completed=ref new AsyncOperationCompletedHandler<BackgroundAccessStatus>(
+            [this,dispatcher](IAsyncOperation<BackgroundAccessStatus>^ op,AsyncStatus state){
+                bool allowed=state==AsyncStatus::Completed&&op->GetResults()!=BackgroundAccessStatus::Denied;
+                dispatcher->RunAsync(Core::CoreDispatcherPriority::Normal,ref new Core::DispatchedHandler([this,allowed](){
+                    if(!allowed){status->Text=L"Windows • background access denied";return;}
+                    try{
+                        auto builder=ref new BackgroundTaskBuilder();
+                        builder->TaskEntryPoint=L"TubeUpdates.Poll";
+                        builder->Name=L"TubeSubscriptions";
+                        builder->SetTrigger(ref new TimeTrigger(60,false));
+                        builder->AddCondition(ref new SystemCondition(SystemConditionType::InternetAvailable));
+                        builder->Register();
+                        save(L"notifications",L"1");
+                        status->Text=tr(L"Сохранено");
+                    }catch(Exception^){status->Text=L"Windows • background task unavailable";}
+                }));
+            });
+    }
+
     void preferences(){
         auto locale=ref new ComboBox();
         locale->Header=tr(L"Язык");
@@ -137,6 +171,14 @@ class Shell {
         note(body,tr(L"Внешние сервисы получают ID открытого видео."));
         toggleSetting(body,tr(L"SponsorBlock • пропуск рекламы"),L"sponsor");
         toggleSetting(body,L"Return YouTube Dislike",L"dislikes");
+        auto alerts=ref new ToggleSwitch();
+        alerts->Header=tr(L"Уведомления")+L" • 60 min";
+        alerts->Margin=Thickness(12);
+        alerts->IsOn=on(L"notifications");
+        alerts->Toggled+=ref new RoutedEventHandler([this](Object^ sender,RoutedEventArgs^){
+            notifications(safe_cast<ToggleSwitch^>(sender)->IsOn);
+        });
+        body->Children->Append(alerts);
     }
 
     void top(Str title){
@@ -522,6 +564,9 @@ class Shell {
             });
     }
 public:
+    void launch(Str id){
+        if(base&&validId(id))play(Video(id,id));
+    }
     Shell():modern(mobile10()),serial(0),cursor(0),mini(false),vertical(false),resume(0),lastSaved(-1),active(false){
         http=ref new HttpClient();
         root=ref new Grid();

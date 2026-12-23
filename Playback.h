@@ -34,9 +34,69 @@
             media->Position=t;
         }
     }
+    Slider^ progress;
+    Canvas^ preview;
+    Image^ frames;
+    int sheetIndex,columns,rows;
+    double fps;
+    bool updating;
+    int previewTicks;
+
+    void timeline(){
+        previewTicks=0;
+        sheetIndex=-1;
+        columns=rows=0;
+        fps=0;
+        updating=false;
+        preview=ref new Canvas();
+        preview->Width=160;preview->Height=90;
+        auto rect=ref new RectangleGeometry();
+        rect->Rect=Rect(0,0,160,90);
+        preview->Clip=rect;
+        preview->Visibility=Visibility::Collapsed;
+        preview->VerticalAlignment=VerticalAlignment::Bottom;
+        preview->Margin=Thickness(0,0,0,24);
+        preview->IsHitTestVisible=false;
+        frames=ref new Image();
+        frames->Stretch=Stretch::Fill;
+        preview->Children->Append(frames);
+        surface->Children->Append(preview);
+        progress=ref new Slider();
+        progress->Visibility=Visibility::Collapsed;
+        progress->Foreground=color(0xff1744);
+        progress->Margin=Thickness(12,0,12,0);
+        progress->ValueChanged+=ref new Primitives::RangeBaseValueChangedEventHandler(
+            [this](Object^,Primitives::RangeBaseValueChangedEventArgs^ e){
+                if(updating)return;
+                seekTo(e->NewValue);
+                if(!columns||!rows||!fps)return;
+                int index=int(e->NewValue*fps);
+                int sheet=index/(columns*rows);
+                if(sheet!=sheetIndex){
+                    frames->Width=160*columns;
+                    frames->Height=90*rows;
+                    frames->Source=ref new Imaging::BitmapImage(ref new Uri(base+L"/story/"+playing.id+L"/"+sheet.ToString()));
+                    sheetIndex=sheet;
+                }
+                Canvas::SetLeft(frames,-160*(index%columns));
+                Canvas::SetTop(frames,-90*((index/columns)%rows));
+                previewTicks=3;
+                preview->Visibility=Visibility::Visible;
+            });
+        body->Children->Append(progress);
+    }
     void tick(){
         if(!playing.id)return;
         int now=int(player.view()->Position.Duration/10000);
+        if(progress&&route.screen==Watch&&!vertical&&progress->Visibility==Visibility::Visible){
+            if(previewTicks>0)--previewTicks;
+            else{
+                updating=true;
+                progress->Value=now/1000.0;
+                updating=false;
+                preview->Visibility=Visibility::Collapsed;
+            }
+        }
         if(now/10000!=lastSaved&&!on(L"incognito")){
             lastSaved=now/10000;
             int seconds=now/1000;
@@ -114,6 +174,16 @@
         if(info.id!=playing.id)return;
         if(!info.author->IsEmpty())playing.author=info.author;
         playing.channel=info.channel;
+        if(!vertical&&progress){
+            int seconds=_wtoi(field(data->Data(),L"seconds")->Data());
+            if(seconds>0){
+                progress->Maximum=seconds;
+                progress->Visibility=Visibility::Visible;
+                columns=_wtoi(field(data->Data(),L"cols")->Data());
+                rows=_wtoi(field(data->Data(),L"rows")->Data());
+                fps=_wtoi(field(data->Data(),L"fps")->Data())/100000.0;
+            }
+        }
         if(vertical)shortsTitle->Text=playing.author+L"\n"+playing.title;
         panel->Children->Clear();
         note(panel,field(data->Data(),L"date")+L"  ·  "+info.views+tr(L" просмотров   ·   ♥ ")+field(data->Data(),L"likes"),14);
@@ -185,6 +255,7 @@
             tool(shortsTools,L"more",L"",[this](){surface->Height=Window::Current->Bounds.Height*0.48;});
             navigation();
         }
+        if(!vertical)timeline();
         if(!continuing){
             lines.clear();segments.clear();
             caption->Text=L"";
