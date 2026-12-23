@@ -29,6 +29,7 @@
     void library(){
         if(route.screen==Library){
             top(L"Вы");
+            profile();
             note(body,L"На этом устройстве",20,0xffffff);
             action(body,L"История просмотров",[this](){go(History);});
             action(body,L"Посмотреть позже",[this](){go(Later);});
@@ -96,7 +97,7 @@
             status->Text=L"Видео уже скачано.";return;
         }
         if(active){status->Text=L"Дождитесь окончания загрузки.";return;}
-        auto url=ref new Uri(base+L"/media/"+v.id);
+        auto url=ref new Uri(base+L"/media/"+v.id+L"?download=1");
         auto dispatcher=root->Dispatcher;
         active=true;
         status->Text=L"Загрузка…";

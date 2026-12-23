@@ -5,6 +5,7 @@ import json
 from urllib.request import Request
 import re
 import time
+import streams
 from urllib.parse import parse_qs, quote, urlsplit
 from urllib.request import urlopen
 
@@ -80,6 +81,42 @@ def related(video):
     return rows[:12]
 
 
+@lru_cache(maxsize=32)
+def channel_info(channel, bucket):
+    return extract(YT + "channel/" + channel + "/videos", True, playlistend=1)
+
+
+def channel_page(channel):
+    info = channel_info(channel, int(time.time()/3600))
+    return dict(name=info.get("channel") or info.get("title") or channel,
+                followers=str(info.get("channel_follower_count") or ""),
+                description=(info.get("description") or "")[:900])
+
+
+def artwork(channel, kind):
+    info = channel_info(channel, int(time.time()/3600))
+    for image in info.get("thumbnails") or []:
+        url = image.get("url", "")
+        host = urlsplit(url).hostname
+        if not url.startswith("https://") or host not in ("yt3.googleusercontent.com", "yt3.ggpht.com", "yt3.google.com"):
+            continue
+        w, h = image.get("width"), image.get("height")
+        if w and h and (w > h*2) == (kind == "banner"):
+            return url
+    raise ValueError("No matching image")
+
+
+def collections(query, sort):
+    if sort == "playlists" and CHANNEL.fullmatch(query):
+        target = YT + "channel/" + query + "/playlists"
+    else:
+        suffix = "EgIQAg%3D%3D" if sort == "channels" else "EgIQAw%3D%3D"
+        target = YT + "results?search_query=" + quote(query) + "&sp=" + suffix
+    rows = extract(target, True, playlistend=16).get("entries", [])
+    return [dict(id=r["id"], title=r.get("title") or r.get("channel") or r["id"])
+            for r in rows if r and (CHANNEL if sort == "channels" else PLAYLIST).fullmatch(r.get("id") or "")]
+
+
 def normalize(query):
     parsed = urlsplit(query)
     if parsed.hostname in ("www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be"):
@@ -94,6 +131,8 @@ def normalize(query):
 
 def search(query, page=0, sort=""):
     query = normalize(query)
+    if sort in ("channels", "playlists"):
+        return collections(query, sort)
     if PLAYLIST.fullmatch(query):
         target = YT + "playlist?list=" + query
     elif CHANNEL.fullmatch(query) or re.fullmatch(r"@[\w.-]{3,30}", query):
@@ -171,7 +210,7 @@ def details(video):
                chapters=[dict(title=c["title"], at=str(int(c["start_time"])))
                          for c in (info.get("chapters") or [])[:60]],
                languages=langs[:30],
-               quality=sorted({str(f["height"]) for f in compatible(info) if f.get("height")}, key=int))
+               quality=sorted({str(f["height"]) for f in compatible(info) if f.get("height")} | set(streams.options(info)), key=int))
     return row
 
 

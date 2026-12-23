@@ -1,14 +1,16 @@
-﻿"""Optional PC companion. Bind only to a trusted LAN address."""
+"""Optional PC companion. Bind only to a trusted LAN address."""
 import argparse
 import json
 import re
 import shutil
+import ssl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 
 import catalog
+import streams
 from catalog import VIDEO
 
 
@@ -18,7 +20,14 @@ def resolve(video, quality=""):
     if quality:
         formats = [f for f in formats if str(f.get("height")) == quality]
     if not formats:
-        raise ValueError("No compatible stream")
+        choices = streams.options(info)
+        if not choices:
+            raise ValueError("No compatible stream")
+        if not quality:
+            quality = min(choices, key=lambda x: abs(int(x)-360))
+        if quality not in choices:
+            raise ValueError("Unavailable quality")
+        return None, (quality, choices[quality])
     fmt = formats[-1]
     return fmt["url"], fmt.get("http_headers") or info.get("http_headers", {})
 
@@ -31,6 +40,8 @@ def api(path, args):
             return catalog.search(query, page, args.get("sort", [""])[0])
     if path == "/subscriptions" and len(query) <= 500:
         return catalog.subscriptions(query)
+    if path == "/channel" and catalog.CHANNEL.fullmatch(query):
+        return catalog.channel_page(query)
     if path == "/home":
         return catalog.web_cards(catalog.YT)[:12] or catalog.search("популярное сегодня")
     video = args.get("id", [""])[0]
@@ -70,6 +81,10 @@ class Handler(BaseHTTPRequestHandler):
         request = urlsplit(self.path)
         match = re.fullmatch(r"/(thumb|media)/([\w-]{11})", request.path, re.ASCII)
         try:
+            artwork = re.fullmatch(r"/(avatar|banner)/(UC[\w-]{22})", request.path, re.ASCII)
+            if artwork:
+                image = catalog.artwork(artwork[2], artwork[1])
+                return self.forward(image, {}, "image/jpeg", head)
             if match:
                 kind, video = match.groups()
                 if kind == "thumb":
@@ -77,7 +92,24 @@ class Handler(BaseHTTPRequestHandler):
                                         {}, "image/jpeg", head)
                 quality = parse_qs(request.query).get("quality", [""])[0]
                 url, headers = resolve(video, quality)
-                return self.forward(url, headers, "video/mp4", head)
+                if url:
+                    return self.forward(url, headers, "video/mp4", head)
+                quality, inputs = headers
+                if len(inputs) == 1:
+                    if "download" in parse_qs(request.query):
+                        return self.send_error(409)
+                    return streams.live(self, inputs, head)
+                try:
+                    with streams.cached(video, quality, inputs) as source:
+                        return streams.send_file(self, source, head)
+                except (OSError, ValueError, streams.subprocess.SubprocessError) as error:
+                    if isinstance(error, (BrokenPipeError, ConnectionResetError)):
+                        raise
+                    fallback = catalog.compatible(catalog.metadata(video))
+                    if not fallback:
+                        raise
+                    self.log_error("Remux unavailable, using progressive MP4")
+                    return self.forward(fallback[-1]["url"], fallback[-1].get("http_headers", {}), "video/mp4", head)
             data = json.dumps(api(request.path, parse_qs(request.query))).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -93,6 +125,28 @@ class Handler(BaseHTTPRequestHandler):
             self.log_error("%s", type(exc).__name__)
             self.send_error(502)
 
+    def do_POST(self):
+        account = getattr(self.server, "account", None)
+        if self.path != "/account" or not account or not isinstance(self.connection, ssl.SSLSocket):
+            return self.send_error(403)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 16384:
+                return self.send_error(400)
+            data = json.dumps(account.handle(self.rfile.read(size).decode())).encode()
+        except PermissionError:
+            return self.send_error(403)
+        except ValueError:
+            return self.send_error(400)
+        except Exception:
+            return self.send_error(502)
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self):
         self.serve()
 
@@ -104,6 +158,20 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--cert")
+    parser.add_argument("--key")
+    parser.add_argument("--oauth")
     args = parser.parse_args()
-    ThreadingHTTPServer((args.bind, args.port), Handler).serve_forever()
+    if args.oauth and not (args.cert and args.key):
+        parser.error("--oauth requires --cert and --key")
+    server = ThreadingHTTPServer((args.bind, args.port), Handler)
+    if args.cert:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(args.cert, args.key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+    if args.oauth:
+        from account import Account
+        server.account = Account(args.oauth)
+        print("Phone pairing code:", server.account.token)
+    server.serve_forever()
 

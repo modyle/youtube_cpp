@@ -43,11 +43,15 @@ class Shell {
                     [this,current,json,done](){if(current==serial)done(json);}));
             });
     }
+    StackPanel^ shortsTools;
+    TextBlock^ shortsTitle;
     void clear(){
         ++serial;
         header->Children->Clear();
         body->Children->Clear();
         footer->Children->Clear();
+        shortsTools->Children->Clear();
+        shortsTitle->Visibility=Visibility::Collapsed;
         surface->Visibility=Visibility::Collapsed;
         surface->Height=0;
         surface->Width=Window::Current->Bounds.Width;
@@ -78,6 +82,7 @@ class Shell {
         return true;
     }
     void tab(Screen screen){
+        if(route.screen==Watch&&!mini)stop();
         trail.clear();
         if(screen!=Home)trail.push_back(Route());
         go(Route(screen),true);
@@ -97,7 +102,7 @@ class Shell {
                 if((uri->SchemeName!=L"http"&&uri->SchemeName!=L"https")||uri->Host->IsEmpty())
                     throw ref new InvalidArgumentException();
                 auto server=uri->SchemeName+L"://"+uri->Host+L":"+uri->Port.ToString();
-                if(server!=base)stop();
+                if(server!=base){stop();pairing=nullptr;}
                 base=server;
                 save(L"server",base);
                 save(L"style",common?L"common":L"system");
@@ -114,6 +119,7 @@ class Shell {
         toggleSetting(body,L"Следующее видео автоматически",L"auto");
         toggleSetting(body,L"Продолжать с места остановки",L"resume");
         toggleSetting(body,L"Не сохранять историю",L"incognito");
+        toggleSetting(body,L"Полный экран при повороте",L"rotate");
         toggleSetting(body,L"Зациклить Shorts",L"loop");
         note(body,L"Внешние сервисы получают ID открытого видео.");
         toggleSetting(body,L"SponsorBlock • пропуск рекламы",L"sponsor");
@@ -208,6 +214,62 @@ class Shell {
         grid->Children->Append(description);
         b->Content=grid;
     }
+    void channelCard(){
+        auto panel=ref new StackPanel();
+        body->Children->Append(panel);
+        Str id=route.query;
+        get(L"/channel?q="+id,[this,panel,id](Str data){
+            if(!data)return;
+            auto banner=ref new Image();
+            banner->Height=Window::Current->Bounds.Width/5;
+            banner->Stretch=Stretch::UniformToFill;
+            banner->ImageFailed+=ref new ExceptionRoutedEventHandler([](Object^ sender,ExceptionRoutedEventArgs^){
+                safe_cast<Image^>(sender)->Visibility=Visibility::Collapsed;
+            });
+            banner->Source=ref new Imaging::BitmapImage(ref new Uri(base+L"/banner/"+id));
+            panel->Children->Append(banner);
+            auto info=row();
+            auto avatar=ref new Image();
+            avatar->Width=58;avatar->Height=58;
+            avatar->Source=ref new Imaging::BitmapImage(ref new Uri(base+L"/avatar/"+id));
+            info->Children->Append(avatar);
+            auto labels=ref new StackPanel();
+            labels->MaxWidth=Window::Current->Bounds.Width-75;
+            Str name=field(data->Data(),L"name");
+            note(labels,name,20,0xffffff);
+            Str followers=field(data->Data(),L"followers");
+            if(!followers->IsEmpty())note(labels,followers+L" подписчиков");
+            info->Children->Append(labels);
+            panel->Children->Append(info);
+            auto about=label(field(data->Data(),L"description"),13,0xaaaaaa);
+            about->MaxLines=3;
+            about->Tapped+=ref new XInput::TappedEventHandler([](Object^ sender,XInput::TappedRoutedEventArgs^){
+                auto text=safe_cast<TextBlock^>(sender);
+                text->MaxLines=text->MaxLines?0:3;
+            });
+            panel->Children->Append(about);
+            Str key=L"@"+id;
+            auto button=action(panel,setting(key)?L"Вы подписаны":L"Подписаться",[](){});
+            button->HorizontalAlignment=HorizontalAlignment::Stretch;
+            button->Click+=ref new RoutedEventHandler([key,name](Object^ sender,RoutedEventArgs^){
+                if(setting(key))erase(key);else save(key,name);
+                safe_cast<Button^>(sender)->Content=setting(key)?L"Вы подписаны":L"Подписаться";
+            });
+        });
+    }
+    void collections(Str json){
+        unsigned count=0;
+        bool channels=route.sort==L"channels";
+        for(auto p=tj_first(json->Data());p;p=tj_next(p)){
+            Str id=field(p,L"id");
+            if(id->IsEmpty())continue;
+            auto b=action(body,field(p,L"title"),[this,id,channels](){go(Route(channels?Channel:SearchPage,id));});
+            b->HorizontalAlignment=HorizontalAlignment::Stretch;
+            ++count;
+        }
+        status->Visibility=count?Visibility::Collapsed:Visibility::Visible;
+        status->Text=L"Нет результатов";
+    }
     void searchBox(){
         auto box=ref new TextBox();
         box->PlaceholderText=L"Запрос, канал, ссылка или ID";
@@ -245,11 +307,12 @@ class Shell {
             return;
         }
         route.cache=json;
+        if(route.sort==L"channels"||route.sort==L"playlists"){collections(json);return;}
         auto videos=parseVideos(json);
         if(videos.empty()){status->Text=L"Нет результатов.";return;}
         status->Visibility=Visibility::Collapsed;
         if(route.screen==Shorts){
-            queue=videos;
+            stop();queue=videos;
             cursor=0;
             vertical=true;
             playing=videos[0];
@@ -304,7 +367,7 @@ class Shell {
         }else{
             bool channel=route.screen==Channel;
             top(channel?L"Канал":L"Поиск");
-            if(!channel)searchBox();
+            if(!channel)searchBox();else channelCard();
             if(route.query->IsEmpty()){
                 note(body,L"Недавние запросы",18,0xffffff);
                 for(int i=0;i<8;i++){
@@ -325,6 +388,8 @@ class Shell {
             });
             filter(tabs,L"Эфиры",channel?L"streams":L"live");
             if(!channel){filter(tabs,L"Сначала новые",L"date");filter(tabs,L"Просмотры",L"views");}
+            filter(tabs,L"Плейлисты",L"playlists");
+            if(!channel)filter(tabs,L"Каналы",L"channels");
             strip(header,tabs);
             path=L"/search?q="+Uri::EscapeComponent(route.query)+L"&sort="+route.sort+L"&page="+route.page.ToString();
         }
@@ -333,6 +398,7 @@ class Shell {
         if(route.cache)render(route.cache);
         else get(path,[this](Str data){render(data);});
     }
+#include "Account.h"
 #include "Library.h"
 #include "Playback.h"
 
@@ -388,6 +454,15 @@ class Shell {
                 if(y<-50)advance(1);
                 if(y>50)advance(-1);
             });
+        Window::Current->SizeChanged+=ref new WindowSizeChangedEventHandler([this](Object^,Core::WindowSizeChangedEventArgs^ e){
+            if(route.screen!=Watch)return;
+            surface->Width=e->Size.Width;
+            if(vertical)surface->Height=e->Size.Height-52;
+            else{
+                surface->Height=e->Size.Width*9/16;
+                if(on(L"rotate"))player.view()->IsFullWindow=e->Size.Width>e->Size.Height;
+            }
+        });
         auto transfer=DataTransferManager::GetForCurrentView();
         transfer->DataRequested+=ref new TypedEventHandler<DataTransferManager^,DataRequestedEventArgs^>(
             [this](DataTransferManager^,DataRequestedEventArgs^ e){
@@ -418,6 +493,17 @@ public:
         caption->Margin=Thickness(8,0,8,35);
         caption->IsHitTestVisible=false;
         surface->Children->Append(caption);
+        shortsTools=ref new StackPanel();
+        shortsTools->HorizontalAlignment=HorizontalAlignment::Right;
+        shortsTools->VerticalAlignment=VerticalAlignment::Bottom;
+        shortsTools->Margin=Thickness(0,0,6,56);
+        surface->Children->Append(shortsTools);
+        shortsTitle=label(L"",15);
+        shortsTitle->VerticalAlignment=VerticalAlignment::Bottom;
+        shortsTitle->Margin=Thickness(12,0,76,15);
+        shortsTitle->MaxLines=3;
+        shortsTitle->IsHitTestVisible=false;
+        surface->Children->Append(shortsTitle);
         for(int i=0;i<4;i++){
             auto r=ref new RowDefinition();
             r->Height=i==1?GridLengthHelper::FromValueAndType(1,GridUnitType::Star):GridLengthHelper::Auto;
@@ -433,6 +519,16 @@ public:
         root->Children->Append(footer);
         Window::Current->Content=root;
         events();
+        if(!setting(L"migrated")){
+            Videos old;
+            for(auto it=ApplicationData::Current->LocalSettings->Values->First();it->HasCurrent;it->MoveNext()){
+                auto entry=it->Current;
+                if(entry->Key->Length()==12&&entry->Key->Data()[0]=='#')
+                    old.push_back(Video(ref new String(entry->Key->Data()+1),safe_cast<Str>(entry->Value)));
+            }
+            for(auto v:old)remember(L"favorites",v);
+            save(L"migrated",L"1");
+        }
         base=setting(L"server");
         classic=setting(L"style")==L"common";
         if(!base||!setting(L"style"))route=Route(Settings);

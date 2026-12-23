@@ -114,6 +114,7 @@
         if(info.id!=playing.id)return;
         if(!info.author->IsEmpty())playing.author=info.author;
         playing.channel=info.channel;
+        if(vertical)shortsTitle->Text=playing.author+L"\n"+playing.title;
         panel->Children->Clear();
         note(panel,field(data->Data(),L"date")+L"  ·  "+info.views+L" просмотров   ·   ♥ "+field(data->Data(),L"likes"),14);
         if(info.channel->Length()==24){
@@ -167,6 +168,23 @@
         auto media=player.view();
         media->AreTransportControlsEnabled=true;
         surface->Height=vertical?Window::Current->Bounds.Height*0.68:Window::Current->Bounds.Width*9/16;
+        if(vertical&&classic){
+            media->AreTransportControlsEnabled=false;
+            surface->Height=Window::Current->Bounds.Height-52;
+            shortsTitle->Visibility=Visibility::Visible;
+            shortsTitle->Text=playing.title;
+            tool(shortsTools,L"pause",L"",[this](){player.toggle();});
+            tool(shortsTools,L"like",L"Лайк",[this](){rating(L"like");},true);
+            tool(shortsTools,L"dislike",L"Дизлайк",[this](){rating(L"dislike");},true);
+            tool(shortsTools,L"comments",L"Обсудить",[this](){
+                surface->Height=Window::Current->Bounds.Height*0.48;
+                body->Children->Clear();
+                comments(body);
+            },true);
+            tool(shortsTools,L"share",L"Поделиться",[this](){share();},true);
+            tool(shortsTools,L"more",L"",[this](){surface->Height=Window::Current->Bounds.Height*0.48;});
+            navigation();
+        }
         if(!continuing){
             lines.clear();segments.clear();
             caption->Text=L"";
@@ -194,8 +212,17 @@
         tool(controls,L"fullscreen",L"",[this](){player.view()->IsFullWindow=true;});
         auto sheet=ref new StackPanel();
         tool(controls,L"settings",L"",[this,sheet](){settingsPanel(sheet,route.cache);});
-        strip(footer,controls);
+        if(!vertical||!classic)strip(footer,controls);else strip(body,controls);
         note(body,playing.title,18,0xffffff);
+        if(!vertical&&queue.size()>1){
+            auto next=row();
+            int number=cursor+1;
+            int total=int(queue.size());
+            action(next,L"‹",[this](){advance(-1);});
+            note(next,number.ToString()+L" / "+total.ToString());
+            action(next,L"Следующее ›",[this](){advance(1);});
+            strip(body,next);
+        }
         auto meta=ref new StackPanel();
         body->Children->Append(meta);
         note(meta,playing.author);
@@ -206,6 +233,7 @@
         tool(bar,L"share",L"",[this](){share();});
         tool(bar,L"save",L"",[this,sheet](){savePanel(sheet);});
         tool(bar,L"download",L"",[this](){download();});
+        if(pairing)action(bar,L"YouTube",[this,sheet](){cloudVideo(sheet);},accent);
         strip(body,bar);
         body->Children->Append(status);
         body->Children->Append(sheet);
