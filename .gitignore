@@ -3,3 +3,4 @@ out/
 *.pfx
 .vs/
 *.user
+__pycache__/

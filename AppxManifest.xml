@@ -1,0 +1,24 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/2010/manifest"
+ xmlns:m="http://schemas.microsoft.com/appx/2013/manifest"
+ xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+ IgnorableNamespaces="m mp">
+ <Identity Name="Modyle.Tube" Publisher="CN=modyle" Version="1.0.0.0" ProcessorArchitecture="arm"/>
+ <mp:PhoneIdentity PhoneProductId="46db9dcf-0982-4449-a58e-3c8d1c591762" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+ <Properties>
+  <DisplayName>Tube</DisplayName><PublisherDisplayName>modyle</PublisherDisplayName>
+  <Logo>Assets\Store.png</Logo>
+ </Properties>
+ <Prerequisites><OSMinVersion>6.3.1</OSMinVersion><OSMaxVersionTested>6.3.1</OSMaxVersionTested></Prerequisites>
+ <Resources><Resource Language="ru-RU"/></Resources>
+ <Dependencies><PackageDependency Name="Microsoft.VCLibs.120.00.Phone" MinVersion="12.0.30113.0"/></Dependencies>
+ <Applications>
+  <Application Id="App" Executable="Tube.exe" EntryPoint="Tube.App">
+   <m:VisualElements DisplayName="Tube" Description="Клиент YouTube" BackgroundColor="#101010"
+    Square150x150Logo="Assets\Tile.png" Square30x30Logo="Assets\Small.png" ForegroundText="light">
+    <m:DefaultTile/><m:SplashScreen Image="Assets\Splash.png"/>
+   </m:VisualElements>
+  </Application>
+ </Applications>
+ <Capabilities><Capability Name="internetClient"/><Capability Name="privateNetworkClientServer"/></Capabilities>
+</Package>
