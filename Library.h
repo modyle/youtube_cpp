@@ -1,0 +1,151 @@
+﻿// Library and offline storage methods of Shell.
+    void remember(Str group,Video v){
+        Str order=setting(group);
+        Str updated=v.id;
+        if(order){
+            for(unsigned i=0;i+11<=order->Length()&&updated->Length()<1100;i+=11){
+                Str id=ref new String(order->Data()+i,11);
+                if(id!=v.id)updated=updated+id;
+            }
+        }
+        save(group,updated);
+        save(L"title:"+v.id,v.title);
+    }
+    Videos list(Str group){
+        Videos items;
+        auto order=setting(group);
+        if(order)for(unsigned i=0;i+11<=order->Length();i+=11){
+            Str id=ref new String(order->Data()+i,11);
+            auto title=setting(L"title:"+id);
+            if(title)items.push_back(Video(id,title));
+        }
+        return items;
+    }
+    void forget(Str group,Str id){
+        Str updated=L"";
+        for(auto item:list(group))if(item.id!=id)updated=updated+item.id;
+        save(group,updated);
+    }
+    void library(){
+        if(route.screen==Library){
+            top(L"Вы");
+            note(body,L"На этом устройстве",20,0xffffff);
+            action(body,L"История просмотров",[this](){go(History);});
+            action(body,L"Посмотреть позже",[this](){go(Later);});
+            action(body,L"Понравившиеся",[this](){go(Liked);});
+            action(body,L"Избранное",[this](){go(Favorites);});
+            action(body,L"Плейлисты",[this](){go(Playlists);});
+            tool(body,L"download",L"Скачанные",[this](){go(Downloads);});
+            tool(body,L"settings",L"Настройки",[this](){go(Settings);});
+            return;
+        }
+        if(route.screen==Playlists){
+            top(L"Плейлисты");
+            for(auto it=ApplicationData::Current->LocalSettings->Values->First();it->HasCurrent;it->MoveNext()){
+                auto key=it->Current->Key;
+                if(key->Length()>3&&!wcsncmp(key->Data(),L"pl:",3)){
+                    Str name=ref new String(key->Data()+3);
+                    action(body,name,[this,key](){go(Route(LocalList,key));});
+                }
+            }
+            note(body,L"Создайте список под видео или откройте ссылку на плейлист YouTube через поиск.");
+            return;
+        }
+        Str group=L"history";
+        Str title=L"История";
+        switch(route.screen){
+        case Favorites: group=L"favorites";title=L"Избранное";break;
+        case Downloads: group=L"downloads";title=L"Скачанные";break;
+        case Later: group=L"later";title=L"Позже";break;
+        case Liked: group=L"liked";title=L"Понравившиеся";break;
+        case LocalList: group=route.query;title=ref new String(group->Data()+3);break;
+        default: break;
+        }
+        top(title);
+        auto items=list(group);
+        if(items.empty())note(body,L"Пока пусто");
+        if(route.screen==History)action(body,L"Очистить историю",[this](){
+            for(auto v:list(L"history"))erase(L"pos:"+v.id);
+            erase(L"history");show();
+        });
+        if(route.screen==LocalList&&!items.empty())action(body,L"Воспроизвести все",[this,items](){
+            queue=items;cursor=0;vertical=false;playing=queue[0];go(Watch);
+        },accent);
+        for(auto v:items){
+            card(body,v,true);
+            action(body,L"Удалить",[this,v,group](){
+                if(group==L"downloads"){
+                    auto file=ApplicationData::Current->LocalFolder->GetFileAsync(v.id+L".mp4");
+                    file->Completed=ref new AsyncOperationCompletedHandler<StorageFile^>(
+                        [](IAsyncOperation<StorageFile^>^ op,AsyncStatus state){
+                            if(state==AsyncStatus::Completed)op->GetResults()->DeleteAsync();
+                        });
+                }
+                if(group==L"liked")erase(L"rating:"+v.id);
+                if(group==L"history")erase(L"pos:"+v.id);
+                forget(group,v.id);
+                show();
+            });
+        }
+        restoreOffset();
+    }
+
+    void download(){
+        Video v=playing;
+        if(setting(L"downloads")&&wcsstr(setting(L"downloads")->Data(),v.id->Data())){
+            status->Text=L"Видео уже скачано.";return;
+        }
+        if(active){status->Text=L"Дождитесь окончания загрузки.";return;}
+        auto url=ref new Uri(base+L"/media/"+v.id);
+        auto dispatcher=root->Dispatcher;
+        active=true;
+        status->Text=L"Загрузка…";
+        auto create=ApplicationData::Current->LocalFolder->CreateFileAsync(v.id+L".mp4",CreationCollisionOption::ReplaceExisting);
+        create->Completed=ref new AsyncOperationCompletedHandler<StorageFile^>(
+            [this,v,url,dispatcher](IAsyncOperation<StorageFile^>^ op,AsyncStatus state){
+                try{
+                    auto file=op->GetResults();
+                    auto downloader=ref new BackgroundDownloader();
+                    auto transfer=downloader->CreateDownload(url,file);
+                    transfer->StartAsync()->Completed=ref new AsyncOperationWithProgressCompletedHandler<DownloadOperation^,DownloadOperation^>(
+                        [this,v,dispatcher,file](IAsyncOperationWithProgress<DownloadOperation^,DownloadOperation^>^ result,AsyncStatus outcome){
+                            bool ok=false;
+                            try{
+                                if(outcome==AsyncStatus::Completed){
+                                    auto response=result->GetResults()->GetResponseInformation();
+                                    ok=response->StatusCode==200||response->StatusCode==206;
+                                }
+                            }catch(Exception^){}
+                            if(!ok)file->DeleteAsync();
+                            dispatcher->RunAsync(Core::CoreDispatcherPriority::Normal,ref new Core::DispatchedHandler([this,v,ok](){
+                                active=false;
+                                if(ok)remember(L"downloads",v);
+                                if(playing.id==v.id)status->Text=ok?L"Скачано":L"Ошибка загрузки";
+                                if(route.screen==Downloads)show();
+                            }));
+                        });
+                }catch(Exception^){
+                    dispatcher->RunAsync(Core::CoreDispatcherPriority::Normal,ref new Core::DispatchedHandler([this](){
+                        active=false;status->Text=L"Не удалось сохранить файл.";
+                    }));
+                }
+            });
+    }
+    bool active;
+    void savePanel(Panel^ panel){
+        panel->Children->Clear();
+        for(auto key:{L"favorites",L"later"}){
+            Str group=ref new String(key);
+            action(panel,group==L"favorites"?L"В избранное":L"Посмотреть позже",[this,group](){
+                remember(group,playing);status->Text=L"Сохранено";
+            });
+        }
+        auto name=ref new TextBox();
+        name->PlaceholderText=L"Название плейлиста";
+        name->MaxLength=48;
+        panel->Children->Append(name);
+        action(panel,L"Добавить в плейлист",[this,name](){
+            if(!name->Text->IsEmpty()){remember(L"pl:"+name->Text,playing);status->Text=L"Сохранено";}
+        });
+    }
+
