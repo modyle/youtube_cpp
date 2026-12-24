@@ -30,5 +30,6 @@ if errorlevel 1 exit /b 1
 
 :buildwp
 if /i not "%ARCH%"=="x86" exit /b 0
+set "CL="
 "%ProgramFiles(x86)%\MSBuild\14.0\Bin\MSBuild.exe" Tube.vcxproj /t:Build /p:Configuration=Debug /p:Platform=Win32 /v:minimal || exit /b 1
 powershell -NoProfile -Command "$p=Get-ChildItem 'AppPackages\Tube' -Recurse -Filter '*.appx' | Where-Object FullName -match '_Win32_Debug_Test' | Select-Object -First 1; if(-not $p){exit 1}; Copy-Item $p.FullName 'out\Tube.x86.appx' -Force" || exit /b 1

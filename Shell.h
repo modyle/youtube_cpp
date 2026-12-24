@@ -105,7 +105,7 @@ class Shell {
         surface->Width=Window::Current->Bounds.Width;
         surface->HorizontalAlignment=HorizontalAlignment::Center;
         status=label(L"",15,0xcccccc);
-        accent=classic?0xb51830:0x006fa6;
+        accent=classic?0xb51830:modern?0x0078d7:0x006fa6;
         scroll->ChangeView(nullptr,0.0,nullptr,true);
     }
     void go(Route target,bool replace=false){
@@ -167,15 +167,19 @@ class Shell {
     void preferences(){
         note(body,L"TUBE",16,0xff4961);
         note(body,tr(L"Интерфейс"),34,0xffffff);
-        note(body,L"InnerTube  •  YouTube");
+        note(body,modern?L"Windows 10 Mobile":L"Windows Phone 8.1");
         auto choose=[this](bool common){
             save(L"style",common?L"common":L"system");
             classic=common;
+            theme();
             tab(Home);
         };
-        action(body,L"YouTube UWP",[choose](){choose(true);},0xb91832);
-        action(body,modern?tr(L"Системный • Windows 10 Mobile"):tr(L"Системный • Windows Phone 8.1"),
-            [choose](){choose(false);},0x006eab);
+        bool compact=classic;
+        Str compactName=ref new String(compact?L"✓ YouTube Compact":L"YouTube Compact");
+        Str systemName=tr(modern?L"Системный • Windows 10 Mobile":L"Системный • Windows Phone 8.1");
+        if(!compact)systemName=ref new String((std::wstring(L"✓ ")+systemName->Data()).c_str());
+        action(body,compactName,[choose](){choose(true);},compact?0xb91832:0x272727);
+        action(body,systemName,[choose](){choose(false);},compact?0x272727:accent);
         body->Children->Append(status);
         if(!setting(L"style"))return;
         action(body,tr(L"Назад"),[this](){back();});
@@ -185,7 +189,7 @@ class Shell {
         for(auto& lang:translations)locale->Items->Append(ref new String(lang.tag));
         locale->SelectedIndex=language;
         body->Children->Append(locale);
-        toggleSetting(body,tr(L"Светлая тема"),L"light");
+        if(classic)toggleSetting(body,tr(L"Светлая тема"),L"light");
         action(body,tr(L"Применить"),[this,locale](){
             language=locale->SelectedIndex<0?0:locale->SelectedIndex;
             save(L"lang",ref new String(translations[language].tag));
@@ -518,8 +522,8 @@ class Shell {
 
     Grid^ overlay;
     void theme(){
-        light=on(L"light");
-        root->RequestedTheme=light?ElementTheme::Light:ElementTheme::Dark;
+        light=classic&&on(L"light");
+        root->RequestedTheme=classic?(light?ElementTheme::Light:ElementTheme::Dark):ElementTheme::Default;
         root->Background=color(0x101010);
     }
     void show(){
@@ -671,6 +675,8 @@ public:
         auto selected=setting(L"lang");
         if(selected)for(unsigned i=0;i<_countof(translations);++i)
             if(!wcscmp(selected->Data(),translations[i].tag))language=i;
+        classic=setting(L"style")&&!wcscmp(setting(L"style")->Data(),L"common");
+        if(!setting(L"style"))save(L"style",L"system");
         theme();
         shortsTitle->Foreground=color(0xfefefe);
         caption->Foreground=color(0xfefefe);
@@ -685,8 +691,6 @@ public:
             save(L"migrated",L"1");
         }
         erase(L"server");
-        classic=setting(L"style")&&!wcscmp(setting(L"style")->Data(),L"common");
-        if(!setting(L"style"))route=Route(Settings);
         show();
     }
 };
