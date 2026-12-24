@@ -14,7 +14,7 @@ class Shell {
     PhonePlayer player;
     HttpClient^ http;
     Str base;
-    bool modern,classic;
+    bool modern,classic,menuOpen;
     unsigned serial;
     unsigned accent;
     Route route;
@@ -232,7 +232,7 @@ class Shell {
 
     void top(Str title){
         auto bar=ref new Grid();
-        bar->Height=classic?56:modern?48:72;
+        bar->Height=classic?56:modern?48:52;
         bar->Background=color(classic?0x101010:modern?0x202020:0x101010);
         auto left=row();
         if(!trail.empty())tool(left,L"back",L"",[this](){back();});
@@ -241,9 +241,9 @@ class Shell {
             logo->Margin=Thickness(12,0,0,0);
             left->Children->Append(logo);
         }else{
-            if(!classic&&modern)action(left,L"☰",[this](){go(Settings);},accent);
-            auto text=label(title,classic?21:modern?19:31);
-            text->MaxWidth=Window::Current->Bounds.Width-152;
+            if(!classic&&modern)action(left,L"☰",[this](){menuOpen=!menuOpen;show();},accent);
+            auto text=label(title,classic?21:modern?19:40);
+            text->MaxWidth=Window::Current->Bounds.Width-(classic?152:modern?152:44);
             text->VerticalAlignment=VerticalAlignment::Center;
             text->TextWrapping=TextWrapping::NoWrap;
             text->TextTrimming=TextTrimming::CharacterEllipsis;
@@ -275,7 +275,24 @@ class Shell {
             button->HorizontalContentAlignment=HorizontalAlignment::Center;
             Grid::SetColumn(button,i);
         }
-        footer->Children->Append(bar);
+        if(classic||modern)footer->Children->Append(bar);
+        else{
+            auto pivot=row();
+            Screen views[]={Home,Shorts,Subscriptions,Library};
+            const wchar_t* labels[]={L"Главная",L"Shorts",L"Подписки",L"Вы"};
+            for(int i=0;i<4;i++){
+                Screen view=views[i];
+                auto item=action(pivot,tr(labels[i]),[this,view](){tab(view);},route.screen==view?accent:0x101010);
+                item->FontSize=17;
+                item->Padding=Thickness(14,8,14,8);
+            }
+            strip(header,pivot);
+            auto appbar=row();
+            tool(appbar,L"search",tr(L"Поиск"),[this](){go(SearchPage);});
+            tool(appbar,L"notifications",tr(L"Уведомления"),[this](){go(Alerts);});
+            tool(appbar,L"settings",tr(L"Настройки"),[this](){go(Settings);});
+            strip(footer,appbar);
+        }
     }
 
     void card(Panel^ destination,Video video,bool compact=false){
@@ -310,6 +327,10 @@ class Shell {
             cover->Height=Window::Current->Bounds.Width*9/16;
             cover->VerticalAlignment=VerticalAlignment::Top;
             description->Margin=Thickness(0,cover->Height+4,0,6);
+        }else if(!modern&&!compact){
+            cover->Height=Window::Current->Bounds.Width*9/16;
+            cover->VerticalAlignment=VerticalAlignment::Top;
+            description->Margin=Thickness(0,cover->Height+4,0,10);
         }else{
             cover->Width=116;
             cover->Height=72;
@@ -442,7 +463,7 @@ class Shell {
                 Str term=tr(name);
                 action(tabs,term,[this,term](){search(term);});
             }
-            strip(header,tabs);
+              if(classic||modern)strip(header,tabs);else strip(body,tabs);
         }else if(route.screen==Subscriptions||route.screen==Alerts){
             top(route.screen==Alerts?tr(L"Уведомления"):tr(L"Подписки"));
             auto channels=row();
@@ -484,7 +505,7 @@ class Shell {
             if(!channel){filter(tabs,tr(L"Сначала новые"),L"date");filter(tabs,tr(L"Просмотры"),L"views");}
             filter(tabs,tr(L"Плейлисты"),L"playlists");
             if(!channel)filter(tabs,tr(L"Каналы"),L"channels");
-            strip(header,tabs);
+            if(classic||modern)strip(header,tabs);else strip(body,tabs);
         }
         status->Text=tr(L"Загрузка…");
         body->Children->Append(status);
@@ -515,6 +536,20 @@ class Shell {
             miniBar();
         }
         navigation();
+        if(modern&&menuOpen){
+            auto pane=ref new StackPanel();
+            pane->Background=color(0x202020);
+            pane->Width=Window::Current->Bounds.Width*0.72;
+            pane->HorizontalAlignment=HorizontalAlignment::Left;
+            Grid::SetRow(pane,1);
+            Screen views[]={Home,Shorts,Subscriptions,Library,History,Later,Downloads,Settings};
+            const wchar_t* labels[]={L"Главная",L"Shorts",L"Подписки",L"Вы",L"История",L"Позже",L"Скачанные",L"Настройки"};
+            for(int i=0;i<8;i++){
+                Screen view=views[i];
+                action(pane,tr(labels[i]),[this,view](){menuOpen=false;go(view);});
+            }
+            overlay->Children->Append(pane);
+        }
         switch(route.screen){
         case Home: case SearchPage: case Shorts: case Channel: case Alerts: case Subscriptions:
             feed();break;
@@ -576,7 +611,7 @@ public:
     void launch(Str id){
         if(validId(id))play(Video(id,id));
     }
-    Shell():modern(mobile10()),serial(0),cursor(0),mini(false),vertical(false),resume(0),lastSaved(-1),active(false){
+    Shell():modern(mobile10()),menuOpen(false),serial(0),cursor(0),mini(false),vertical(false),resume(0),lastSaved(-1),active(false){
         http=ref new HttpClient();
         root=ref new Grid();
         root->RequestedTheme=ElementTheme::Dark;
