@@ -1,6 +1,15 @@
 third_party/
 out/
+AppPackages/
+Debug/
+Release/
+Generated Files/
 *.pfx
+*.appx
+*.appxupload
+*.appxsym
+*.winmd
+*.idl
 .vs/
 *.user
 __pycache__/
